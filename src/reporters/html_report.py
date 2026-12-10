@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import os
+import re
 import webbrowser
 from datetime import datetime
 from pathlib import Path
@@ -18,6 +19,12 @@ def _score_style(score: float) -> tuple[str, str]:
     if score >= 50:
         return ("#d29922", "Moderate")
     return ("#f85149", "Weak")
+
+
+def _render_inline_code(text: str) -> str:
+    """Escape HTML safely and render markdown backtick spans as <code> elements."""
+    escaped = html.escape(text)
+    return re.sub(r"`([^`]+)`", r'<code class="inline-code">\1</code>', escaped)
 
 
 def generate_report(
@@ -150,11 +157,11 @@ def generate_report(
                 f'<div class="pitfall-card">'
                 f'<div class="pitfall-head">'
                 f'<span class="sev-badge {sev_cls}">{html.escape(p.severity)}</span>'
-                f"<strong>{html.escape(p.title)}</strong>"
+                f"<strong>{_render_inline_code(p.title)}</strong>"
                 f'<span class="loc-pill">{html.escape(p.file)}:{p.line}</span>'
                 f"{verify_badge}"
                 f"</div>"
-                f'<p class="pitfall-desc">{html.escape(p.description)}</p>'
+                f'<p class="pitfall-desc">{_render_inline_code(p.description)}</p>'
                 f"{trace_html}"
                 f'<pre class="code-pre"><code>{html.escape(p.remediation_test)}</code></pre>'
                 f"</div>"
@@ -259,6 +266,7 @@ th {{ color: var(--text-muted); font-weight: 600; }}
 .pitfall-head {{ display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }}
 .pitfall-desc {{ margin: 8px 0; font-size: 13px; color: var(--text-muted); }}
 .code-pre {{ margin: 8px 0 0 0; padding: 10px; background: #161b22; border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; font-size: 12px; }}
+.inline-code {{ background: #161b22; border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; font-family: ui-monospace, monospace; color: #79c0ff; font-size: 90%; }}
 .sev-badge {{ padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 700; }}
 .sev-high {{ background: #f8514933; color: #ff7b72; border: 1px solid #f85149; }}
 .sev-medium {{ background: #d2992233; color: #e3b341; border: 1px solid #d29922; }}

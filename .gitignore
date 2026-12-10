@@ -21,3 +21,4 @@ ENV/
 # Generated reports
 mutation_report.json
 benchmark_report.json
+ai_generated_tests/

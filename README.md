@@ -17,6 +17,14 @@ Measured locally with `python -m src.cli --benchmark --workers 4`:
 | **Single-Pass AI Automation** | `40` pitfalls generated | `20` sandbox-verified kill-tests | **Mutation Score `50.0%` → `75.64%` (+25.64%)** |
 | **Free Agentic AI Loop (`--ai-mode agentic`)** | `65` total agent iterations (`heuristic` offline) | `26` verified kills (`+6` vs single-pass) & `12` likely-equivalent | **Mutation Score `50.0%` → `83.33%` (`98.48%` excl. equiv)** |
 
+*(With repeating-decimal list probe refinement, the latest agentic CLI run verified **27/40 kills**, lifting the Mutation Score to **84.6%** and **100.0% effective score** excluding equivalent mutants.)*
+
+---
+
+## 🖥️ Interactive Execution Dashboard (`mutation_report.html`)
+
+![FaultForge v3.0 Dashboard](assets/faultforge_v3_dashboard.png)
+
 ---
 
 ## 🚀 Key Improvements & Engineering Architecture

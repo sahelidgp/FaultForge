@@ -442,7 +442,15 @@ def _synthesize_mutant_kill_test(
         if probe_block:
             return probe_block
 
-    arg_placeholders = ", ".join("1" for _ in params)
+    from src.ai.agentic_loop import _candidate_values_for_param, extract_function_context
+
+    fn_ctx = extract_function_context(source_code, fn_short)
+    placeholders: list[str] = []
+    for p in params:
+        th = fn_ctx["param_types"].get(p, "")
+        cands = _candidate_values_for_param(p, th, fn_ctx["constants"], boundary_val, deep_mode=False)
+        placeholders.append(repr(cands[0]) if cands else "1")
+    arg_placeholders = ", ".join(placeholders)
     return (
         f"def test_kill_mutant_{mutant.id}_{fn_short}():\n"
         f"    from {mod_name} import {fn_short}\n"
@@ -461,7 +469,7 @@ def _find_distinguishing_test(
 ) -> str | None:
     """In-memory differential execution to synthesize an exact kill-test for pure functions."""
     try:
-        # Find local target_index inside file
+        from src.ai.agentic_loop import _candidate_values_for_param, extract_function_context
         from src.core.ast_hacker import discover_mutations
 
         targets = discover_mutations(source_code)
@@ -488,14 +496,22 @@ def _find_distinguishing_test(
             return None
 
         boundary = _extract_boundary_value(mutant.original_code)
-        scalars: list[Any] = [0, 1, -1, 2, 5, 10, 100, True, False, "", "test"]
-        if boundary is not None:
-            scalars = [boundary, boundary - 1, boundary + 1, 0, 1, -1, 2, 10]
+        fn_ctx = extract_function_context(source_code, fn_name)
+        per_param_lists = [
+            _candidate_values_for_param(
+                p,
+                fn_ctx["param_types"].get(p, ""),
+                fn_ctx["constants"],
+                boundary,
+                deep_mode=False,
+            )
+            for p in params
+        ]
 
         import itertools
 
-        max_combos = 120
-        candidates = itertools.islice(itertools.product(scalars, repeat=len(params)), max_combos)
+        max_combos = 240
+        candidates = itertools.islice(itertools.product(*per_param_lists), max_combos)
         for args in candidates:
             try:
                 expected = orig_fn(*args)

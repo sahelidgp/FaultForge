@@ -148,7 +148,7 @@ def _candidate_values_for_param(
     if "bool" in type_hint or param_name.startswith(("is_", "has_", "allow_", "bonus", "express", "country_")):
         return [False, True]
     if "list" in type_hint or param_name in ("totals", "items", "values", "nums", "history"):
-        base_lists: list[Any] = [[], [0.0], [10.0, 20.0]]
+        base_lists: list[Any] = [[], [0.0], [1.0, 1.0, 2.0], [10.0, 20.0]]
         if deep_mode:
             base_lists.extend([[1.0], [-5.0, 5.0], [10.0, 20.0, 30.0]])
         return base_lists
