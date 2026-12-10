@@ -1,0 +1,35 @@
+name: FaultForge CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-mutate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run FaultForge unit & integration tests
+        run: python -m pytest tests/ -v
+      - name: Run self-mutation & AI pitfall audit on examples
+        run: |
+          python -m src.cli \
+            --target examples/order_pricing/pricing_engine.py \
+            --tests examples/order_pricing/test_pricing_engine.py \
+            --ai-pitfalls \
+            --no-open \
+            --min-score 50
+      - name: Upload mutation artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: faultforge-reports
+          path: |
+            mutation_report.html
+            mutation_report.json

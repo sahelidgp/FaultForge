@@ -2,8 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Mutation Report | examples/math_ops.py</title>
-
+<title>FaultForge Report | examples/order_pricing/pricing_engine.py</title>
 <style>
 :root {
     --bg: #0d1117;
@@ -14,228 +13,339 @@
     --green: #2ea043;
     --red: #f85149;
     --yellow: #d29922;
+    --blue: #58a6ff;
 }
-
 body {
-    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     background-color: var(--bg);
     color: var(--text-main);
-    padding: 40px;
+    padding: 32px;
+    margin: 0;
     display: flex;
     justify-content: center;
 }
-
-.dashboard {
-    width: 100%;
-    max-width: 900px;
-}
-
+.dashboard { width: 100%; max-width: 1080px; }
 .header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    border-bottom: 1px solid var(--border);
-    padding-bottom: 15px;
-    margin-bottom: 30px;
+    display: flex; justify-content: space-between; align-items: flex-end;
+    border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 24px;
 }
-
-.header h1 {
-    margin: 0;
-    font-size: 24px;
-}
-
-.meta {
-    color: var(--text-muted);
-    font-size: 14px;
-}
-
+.header h1 { margin: 0; font-size: 22px; }
+.meta { color: var(--text-muted); font-size: 13px; }
 .metrics-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 15px;
-    margin-bottom: 20px;
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 20px;
 }
-
 .metric-card {
-    background: var(--card-bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 20px;
-    text-align: center;
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px; text-align: center;
 }
-
-.metric-value {
-    font-size: 32px;
-    font-weight: bold;
-    margin: 10px 0 5px 0;
-}
-
-.metric-label {
-    font-size: 12px;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 1px;
-}
-
-.score-card {
-    border-color: #2ea043;
-    box-shadow: 0 0 15px #2ea04320;
-}
-
-.score-card .metric-value {
-    color: #2ea043;
-}
-
+.metric-value { font-size: 26px; font-weight: 700; margin: 8px 0 2px 0; }
+.metric-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.7px; }
+.score-card { border-color: #d29922; box-shadow: 0 0 14px #d2992225; }
+.score-card .metric-value { color: #d29922; }
 .insight-box {
-    margin-bottom: 25px;
-    padding: 15px;
-    border: 1px solid var(--yellow);
-    border-radius: 8px;
-    background: #161b22;
-    color: var(--text-main);
+    margin-bottom: 20px; padding: 14px 16px; border: 1px solid var(--yellow);
+    border-radius: 8px; background: #161b22; font-size: 14px;
 }
-
 .details-section {
-    background: var(--card-bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    overflow: hidden;
+    background: var(--card-bg); border: 1px solid var(--border);
+    border-radius: 8px; overflow: hidden;
 }
-
 .details-header {
-    background: #010409;
-    padding: 15px 20px;
-    font-weight: bold;
-    border-bottom: 1px solid var(--border);
+    background: #010409; padding: 12px 18px; font-weight: 600; font-size: 14px;
+    border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;
 }
-
-table {
-    width: 100%;
-    border-collapse: collapse;
+.filter-bar button {
+    background: #21262d; color: var(--text-main); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; margin-left: 6px;
 }
-
-th, td {
-    padding: 12px 20px;
-    border-bottom: 1px solid var(--border);
-    font-size: 14px;
-}
-
-th {
-    color: var(--text-muted);
-    font-weight: 500;
-}
-
+.filter-bar button.active { border-color: var(--blue); color: var(--blue); }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 11px 16px; border-bottom: 1px solid var(--border); font-size: 13px; text-align: left; vertical-align: top; }
+th { color: var(--text-muted); font-weight: 600; }
 .code-block {
-    background: #0d1117;
-    padding: 4px 8px;
-    border-radius: 4px;
-    font-family: monospace;
-    color: #ff7b72;
-    border: 1px solid var(--border);
+    background: #0d1117; padding: 3px 7px; border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, monospace; color: #ff7b72; border: 1px solid var(--border);
 }
-
-.reason-text {
-    color: var(--text-muted);
-    font-size: 12px;
-    margin-top: 5px;
-}
-
-.status-badge {
-    padding: 4px 10px;
-    border-radius: 12px;
-    font-size: 12px;
-    font-weight: bold;
-}
-
-.status-killed {
-    background: var(--green);
-    color: white;
-}
-
-.status-survived {
-    background: var(--red);
-    color: white;
-}
+.diff-line { margin-top: 6px; font-family: ui-monospace, monospace; font-size: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+.diff-orig { color: #ffa198; background: #49020255; padding: 2px 6px; border-radius: 4px; }
+.diff-mut { color: #7ee787; background: #0f532355; padding: 2px 6px; border-radius: 4px; }
+.loc-pill { font-family: monospace; font-size: 12px; color: var(--blue); }
+.reason-text { color: var(--text-muted); font-size: 12px; margin-top: 4px; }
+.status-badge { padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 700; display: inline-block; }
+.status-killed { background: var(--green); color: #fff; }
+.status-timeout { background: #1f6feb; color: #fff; }
+.status-survived { background: var(--red); color: #fff; }
+.status-nocov { background: var(--yellow); color: #0d1117; }
+.cat-grid { padding: 14px 18px; display: grid; gap: 10px; }
+.cat-row { display: grid; grid-template-columns: 140px 1fr 110px; align-items: center; gap: 12px; font-size: 13px; }
+.cat-bar-bg { height: 10px; background: #0d1117; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); }
+.cat-bar-fill { height: 100%; background: var(--green); }
+.cat-val { text-align: right; color: var(--text-muted); font-family: monospace; }
+.pitfall-list { padding: 16px; display: grid; gap: 14px; }
+.pitfall-card { border: 1px solid var(--border); border-radius: 8px; padding: 14px; background: #0d1117; }
+.pitfall-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.pitfall-desc { margin: 8px 0; font-size: 13px; color: var(--text-muted); }
+.code-pre { margin: 8px 0 0 0; padding: 10px; background: #161b22; border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; font-size: 12px; }
+.sev-badge { padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 700; }
+.sev-high { background: #f8514933; color: #ff7b72; border: 1px solid #f85149; }
+.sev-medium { background: #d2992233; color: #e3b341; border: 1px solid #d29922; }
+.sev-low { background: #58a6ff33; color: #79c0ff; border: 1px solid #58a6ff; }
+@media (max-width: 900px) { .metrics-grid { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
-
 <body>
 <div class="dashboard">
-
 <div class="header">
-    <h1>🧬 Mutation Test Execution Report</h1>
+    <h1>FaultForge Mutation &amp; Pitfall Dashboard</h1>
     <div class="meta">
-        Target: <strong>examples/math_ops.py</strong> |
-        Generated: 2026-05-26 01:59
+        Target: <strong>examples/order_pricing/pricing_engine.py</strong> |
+        Generated: 2026-12-10 23:44 |
+        Runtime: 29.06s (2.68 mutants/s)
     </div>
 </div>
 
 <div class="metrics-grid">
     <div class="metric-card score-card">
-        <div class="metric-label">Total Score (Excellent)</div>
-        <div class="metric-value">100%</div>
+        <div class="metric-label">Mutation Score (Moderate)</div>
+        <div class="metric-value">50.0%</div>
     </div>
-
     <div class="metric-card">
-        <div class="metric-label">Mutants Injected</div>
-        <div class="metric-value">2</div>
+        <div class="metric-label">Line Coverage</div>
+        <div class="metric-value" style="color: var(--blue);">97.5%</div>
     </div>
-
     <div class="metric-card">
-        <div class="metric-label">Mutants Killed</div>
-        <div class="metric-value" style="color: var(--green);">2</div>
+        <div class="metric-label">Blind-Spot Gap</div>
+        <div class="metric-value" style="color: var(--yellow);">+47.5%</div>
     </div>
-
     <div class="metric-card">
-        <div class="metric-label">Mutants Survived</div>
-        <div class="metric-value" style="color: var(--red);">0</div>
+        <div class="metric-label">Total Mutants</div>
+        <div class="metric-value">78</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Killed / Timeout</div>
+        <div class="metric-value" style="color: var(--green);">39</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Survived / Uncov</div>
+        <div class="metric-value" style="color: var(--red);">39</div>
     </div>
 </div>
 
-
+<div class="insight-box"><strong>Test Blind-Spot Detected:</strong> 38 mutant(s) survived and 1 had no test coverage. Line coverage (97.5%) overstates actual fault-detection (50.0%) by <strong>+47.5%</strong>.</div>
+<div class="details-section" style="margin-bottom:24px;"><div class="details-header">Mutation Kill Rate by Operator Category</div><div class="cat-grid"><div class="cat-row"><span class="cat-name">Arithmetic</span><div class="cat-bar-bg"><div class="cat-bar-fill" style="width:100%"></div></div><span class="cat-val">8/8 (100%)</span></div><div class="cat-row"><span class="cat-name">AugAssign</span><div class="cat-bar-bg"><div class="cat-bar-fill" style="width:100%"></div></div><span class="cat-val">2/2 (100%)</span></div><div class="cat-row"><span class="cat-name">Boolean</span><div class="cat-bar-bg"><div class="cat-bar-fill" style="width:50%"></div></div><span class="cat-val">4/8 (50%)</span></div><div class="cat-row"><span class="cat-name">Boundary</span><div class="cat-bar-bg"><div class="cat-bar-fill" style="width:8%"></div></div><span class="cat-val">1/13 (8%)</span></div><div class="cat-row"><span class="cat-name">Constant</span><div class="cat-bar-bg"><div class="cat-bar-fill" style="width:34%"></div></div><span class="cat-val">12/35 (34%)</span></div><div class="cat-row"><span class="cat-name">ControlFlow</span><div class="cat-bar-bg"><div class="cat-bar-fill" style="width:100%"></div></div><span class="cat-val">12/12 (100%)</span></div></div></div>
 
 <div class="details-section">
-    <div class="details-header">Detailed Mutation Log (Isolated Execution)</div>
+    <div class="details-header">
+        <span>Detailed Mutant Execution Log</span>
+        <div class="filter-bar">
+            <button class="active" onclick="filterRows('ALL', this)">All</button>
+            <button onclick="filterRows('SURVIVED', this)">Survived</button>
+            <button onclick="filterRows('NO_COVERAGE', this)">Uncovered</button>
+            <button onclick="filterRows('KILLED', this)">Killed</button>
+        </div>
+    </div>
     <table>
         <thead>
             <tr>
                 <th>ID</th>
-                <th>Mutation Applied</th>
-                <th>Execution Status</th>
+                <th>Location &amp; Scope</th>
+                <th>Mutation &amp; Pitfall Insight</th>
+                <th>Status</th>
             </tr>
         </thead>
-        <tbody>
-            
-        <tr>
-            <td>#1</td>
-            <td>
-                <span class="code-block">Arithmetic: '+' to '-'</span>
-                
-            </td>
-            <td>
-                <span class="status-badge status-killed">
-                    KILLED
-                </span>
-            </td>
-        </tr>
-        
-        <tr>
-            <td>#2</td>
-            <td>
-                <span class="code-block">Boundary: '>' to '>='</span>
-                
-            </td>
-            <td>
-                <span class="status-badge status-killed">
-                    KILLED
-                </span>
-            </td>
-        </tr>
-        
+        <tbody id="mutant-tbody">
+            <tr data-status="SURVIVED"><td>#1</td><td><span class="loc-pill">pricing_engine.py:4</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Boolean literal: False -&gt; True</span><div class="diff-line"><span class="diff-orig">- False</span><span class="diff-mut">+ True</span></div><div class="reason-text">Hardcoded boolean branch/return flag is untested.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#2</td><td><span class="loc-pill">pricing_engine.py:6</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Boolean: &#x27;or&#x27; -&gt; &#x27;and&#x27;</span><div class="diff-line"><span class="diff-orig">- quantity &lt;= 0 or unit_price &lt; 0</span><span class="diff-mut">+ quantity &lt;= 0 and unit_price &lt; 0</span></div><div class="reason-text">Tests only exercise all-true or all-false paths.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#3</td><td><span class="loc-pill">pricing_engine.py:6</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Boundary: &#x27;&lt;=&#x27; -&gt; &#x27;&lt;&#x27;</span><div class="diff-line"><span class="diff-orig">- quantity &lt;= 0</span><span class="diff-mut">+ quantity &lt; 0</span></div><div class="reason-text">Missing exact upper-inclusive boundary test.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#4</td><td><span class="loc-pill">pricing_engine.py:6</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Numeric constant: 0 -&gt; 1</span><div class="diff-line"><span class="diff-orig">- 0</span><span class="diff-mut">+ 1</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#5</td><td><span class="loc-pill">pricing_engine.py:6</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Boundary: &#x27;&lt;&#x27; -&gt; &#x27;&lt;=&#x27;</span><div class="diff-line"><span class="diff-orig">- unit_price &lt; 0</span><span class="diff-mut">+ unit_price &lt;= 0</span></div><div class="reason-text">Missing exact upper-exclusive boundary test.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#6</td><td><span class="loc-pill">pricing_engine.py:6</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Numeric constant: 0 -&gt; 1</span><div class="diff-line"><span class="diff-orig">- 0</span><span class="diff-mut">+ 1</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="KILLED"><td>#7</td><td><span class="loc-pill">pricing_engine.py:7</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Return: replace value with None</span><div class="diff-line"><span class="diff-orig">- return 0.0</span><span class="diff-mut">+ return None</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#8</td><td><span class="loc-pill">pricing_engine.py:7</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Numeric constant: 0.0 -&gt; 1</span><div class="diff-line"><span class="diff-orig">- 0.0</span><span class="diff-mut">+ 1</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="SURVIVED"><td>#9</td><td><span class="loc-pill">pricing_engine.py:9</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Numeric constant: 0.0 -&gt; 1</span><div class="diff-line"><span class="diff-orig">- 0.0</span><span class="diff-mut">+ 1</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#10</td><td><span class="loc-pill">pricing_engine.py:10</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Boundary: &#x27;&gt;=&#x27; -&gt; &#x27;&gt;&#x27;</span><div class="diff-line"><span class="diff-orig">- quantity &gt;= 20</span><span class="diff-mut">+ quantity &gt; 20</span></div><div class="reason-text">Missing exact lower-inclusive boundary test.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#11</td><td><span class="loc-pill">pricing_engine.py:10</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Numeric constant: 20 -&gt; 21</span><div class="diff-line"><span class="diff-orig">- 20</span><span class="diff-mut">+ 21</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="KILLED"><td>#12</td><td><span class="loc-pill">pricing_engine.py:11</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Numeric constant: 0.2 -&gt; 1.2</span><div class="diff-line"><span class="diff-orig">- 0.2</span><span class="diff-mut">+ 1.2</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="SURVIVED"><td>#13</td><td><span class="loc-pill">pricing_engine.py:12</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Boundary: &#x27;&gt;=&#x27; -&gt; &#x27;&gt;&#x27;</span><div class="diff-line"><span class="diff-orig">- quantity &gt;= 10</span><span class="diff-mut">+ quantity &gt; 10</span></div><div class="reason-text">Missing exact lower-inclusive boundary test.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#14</td><td><span class="loc-pill">pricing_engine.py:12</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Numeric constant: 10 -&gt; 11</span><div class="diff-line"><span class="diff-orig">- 10</span><span class="diff-mut">+ 11</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="KILLED"><td>#15</td><td><span class="loc-pill">pricing_engine.py:13</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Numeric constant: 0.1 -&gt; 1.1</span><div class="diff-line"><span class="diff-orig">- 0.1</span><span class="diff-mut">+ 1.1</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#16</td><td><span class="loc-pill">pricing_engine.py:15</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Boolean: &#x27;and&#x27; -&gt; &#x27;or&#x27;</span><div class="diff-line"><span class="diff-orig">- is_vip and quantity &gt;= 5</span><span class="diff-mut">+ is_vip or quantity &gt;= 5</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="SURVIVED"><td>#17</td><td><span class="loc-pill">pricing_engine.py:15</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Boundary: &#x27;&gt;=&#x27; -&gt; &#x27;&gt;&#x27;</span><div class="diff-line"><span class="diff-orig">- quantity &gt;= 5</span><span class="diff-mut">+ quantity &gt; 5</span></div><div class="reason-text">Missing exact lower-inclusive boundary test.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#18</td><td><span class="loc-pill">pricing_engine.py:15</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Numeric constant: 5 -&gt; 6</span><div class="diff-line"><span class="diff-orig">- 5</span><span class="diff-mut">+ 6</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="KILLED"><td>#19</td><td><span class="loc-pill">pricing_engine.py:16</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">AugAssign: &#x27;+=&#x27; -&gt; &#x27;-=&#x27;</span><div class="diff-line"><span class="diff-orig">- discount_rate += 0.15</span><span class="diff-mut">+ discount_rate -= 0.15</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#20</td><td><span class="loc-pill">pricing_engine.py:16</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Numeric constant: 0.15 -&gt; 1.15</span><div class="diff-line"><span class="diff-orig">- 0.15</span><span class="diff-mut">+ 1.15</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="SURVIVED"><td>#21</td><td><span class="loc-pill">pricing_engine.py:18</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Boundary: &#x27;&gt;&#x27; -&gt; &#x27;&gt;=&#x27;</span><div class="diff-line"><span class="diff-orig">- discount_rate &gt; 0.4</span><span class="diff-mut">+ discount_rate &gt;= 0.4</span></div><div class="reason-text">Missing exact equality boundary test (x == threshold).</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#22</td><td><span class="loc-pill">pricing_engine.py:18</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Numeric constant: 0.4 -&gt; 1.4</span><div class="diff-line"><span class="diff-orig">- 0.4</span><span class="diff-mut">+ 1.4</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="NO_COVERAGE"><td>#23</td><td><span class="loc-pill">pricing_engine.py:19</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Numeric constant: 0.4 -&gt; 1.4</span><div class="diff-line"><span class="diff-orig">- 0.4</span><span class="diff-mut">+ 1.4</span></div><div class="reason-text">Line 19 in &#x27;&lt;module&gt;.calculate_bulk_discount&#x27; was never executed by the test suite.</div></td><td><span class="status-badge status-nocov">NO_COVERAGE</span></td></tr><tr data-status="KILLED"><td>#24</td><td><span class="loc-pill">pricing_engine.py:21</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Arithmetic: &#x27;*&#x27; -&gt; &#x27;//&#x27;</span><div class="diff-line"><span class="diff-orig">- unit_price * quantity</span><span class="diff-mut">+ unit_price // quantity</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#25</td><td><span class="loc-pill">pricing_engine.py:22</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Return: replace value with None</span><div class="diff-line"><span class="diff-orig">- return round(gross * (1.0 - discount_rate), 2)</span><span class="diff-mut">+ return None</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#26</td><td><span class="loc-pill">pricing_engine.py:22</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Arithmetic: &#x27;*&#x27; -&gt; &#x27;//&#x27;</span><div class="diff-line"><span class="diff-orig">- gross * (1.0 - discount_rate)</span><span class="diff-mut">+ gross // (1.0 - discount_rate)</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#27</td><td><span class="loc-pill">pricing_engine.py:22</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Arithmetic: &#x27;-&#x27; -&gt; &#x27;+&#x27;</span><div class="diff-line"><span class="diff-orig">- 1.0 - discount_rate</span><span class="diff-mut">+ 1.0 + discount_rate</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#28</td><td><span class="loc-pill">pricing_engine.py:22</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Numeric constant: 1.0 -&gt; 2.0</span><div class="diff-line"><span class="diff-orig">- 1.0</span><span class="diff-mut">+ 2.0</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="SURVIVED"><td>#29</td><td><span class="loc-pill">pricing_engine.py:22</span><div class="reason-text">&lt;module&gt;.calculate_bulk_discount</div></td><td><span class="code-block">Numeric constant: 2 -&gt; 3</span><div class="diff-line"><span class="diff-orig">- 2</span><span class="diff-mut">+ 3</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#30</td><td><span class="loc-pill">pricing_engine.py:25</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Boolean literal: False -&gt; True</span><div class="diff-line"><span class="diff-orig">- False</span><span class="diff-mut">+ True</span></div><div class="reason-text">Hardcoded boolean branch/return flag is untested.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#31</td><td><span class="loc-pill">pricing_engine.py:25</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Numeric constant: 1 -&gt; 2</span><div class="diff-line"><span class="diff-orig">- 1</span><span class="diff-mut">+ 2</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="KILLED"><td>#32</td><td><span class="loc-pill">pricing_engine.py:27</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Boundary: &#x27;&lt;=&#x27; -&gt; &#x27;&lt;&#x27;</span><div class="diff-line"><span class="diff-orig">- items_count &lt;= 0</span><span class="diff-mut">+ items_count &lt; 0</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="SURVIVED"><td>#33</td><td><span class="loc-pill">pricing_engine.py:27</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Numeric constant: 0 -&gt; 1</span><div class="diff-line"><span class="diff-orig">- 0</span><span class="diff-mut">+ 1</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="KILLED"><td>#34</td><td><span class="loc-pill">pricing_engine.py:28</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Return: replace value with None</span><div class="diff-line"><span class="diff-orig">- return 0.0</span><span class="diff-mut">+ return None</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#35</td><td><span class="loc-pill">pricing_engine.py:28</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Numeric constant: 0.0 -&gt; 1</span><div class="diff-line"><span class="diff-orig">- 0.0</span><span class="diff-mut">+ 1</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="SURVIVED"><td>#36</td><td><span class="loc-pill">pricing_engine.py:29</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Boolean: &#x27;and&#x27; -&gt; &#x27;or&#x27;</span><div class="diff-line"><span class="diff-orig">- order_total &gt;= 100.0 and (not express)</span><span class="diff-mut">+ order_total &gt;= 100.0 or not express</span></div><div class="reason-text">Tests do not cover partial condition truth tables (True/False vs False/True).</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#37</td><td><span class="loc-pill">pricing_engine.py:29</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Boundary: &#x27;&gt;=&#x27; -&gt; &#x27;&gt;&#x27;</span><div class="diff-line"><span class="diff-orig">- order_total &gt;= 100.0</span><span class="diff-mut">+ order_total &gt; 100.0</span></div><div class="reason-text">Missing exact lower-inclusive boundary test.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#38</td><td><span class="loc-pill">pricing_engine.py:29</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Numeric constant: 100.0 -&gt; 101.0</span><div class="diff-line"><span class="diff-orig">- 100.0</span><span class="diff-mut">+ 101.0</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="KILLED"><td>#39</td><td><span class="loc-pill">pricing_engine.py:29</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Unary: remove &#x27;not&#x27;</span><div class="diff-line"><span class="diff-orig">- not express</span><span class="diff-mut">+ express</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#40</td><td><span class="loc-pill">pricing_engine.py:30</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Return: replace value with None</span><div class="diff-line"><span class="diff-orig">- return 0.0</span><span class="diff-mut">+ return None</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#41</td><td><span class="loc-pill">pricing_engine.py:30</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Numeric constant: 0.0 -&gt; 1</span><div class="diff-line"><span class="diff-orig">- 0.0</span><span class="diff-mut">+ 1</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#42</td><td><span class="loc-pill">pricing_engine.py:31</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Numeric constant: 15.0 -&gt; 16.0</span><div class="diff-line"><span class="diff-orig">- 15.0</span><span class="diff-mut">+ 16.0</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="SURVIVED"><td>#43</td><td><span class="loc-pill">pricing_engine.py:31</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Numeric constant: 7.0 -&gt; 8.0</span><div class="diff-line"><span class="diff-orig">- 7.0</span><span class="diff-mut">+ 8.0</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#44</td><td><span class="loc-pill">pricing_engine.py:32</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Boundary: &#x27;&gt;&#x27; -&gt; &#x27;&gt;=&#x27;</span><div class="diff-line"><span class="diff-orig">- items_count &gt; 5</span><span class="diff-mut">+ items_count &gt;= 5</span></div><div class="reason-text">Missing exact equality boundary test (x == threshold).</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#45</td><td><span class="loc-pill">pricing_engine.py:32</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Numeric constant: 5 -&gt; 6</span><div class="diff-line"><span class="diff-orig">- 5</span><span class="diff-mut">+ 6</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="KILLED"><td>#46</td><td><span class="loc-pill">pricing_engine.py:33</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">AugAssign: &#x27;+=&#x27; -&gt; &#x27;-=&#x27;</span><div class="diff-line"><span class="diff-orig">- base_fee += (items_count - 5) * 1.5</span><span class="diff-mut">+ base_fee -= (items_count - 5) * 1.5</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#47</td><td><span class="loc-pill">pricing_engine.py:33</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Arithmetic: &#x27;*&#x27; -&gt; &#x27;//&#x27;</span><div class="diff-line"><span class="diff-orig">- (items_count - 5) * 1.5</span><span class="diff-mut">+ (items_count - 5) // 1.5</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#48</td><td><span class="loc-pill">pricing_engine.py:33</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Arithmetic: &#x27;-&#x27; -&gt; &#x27;+&#x27;</span><div class="diff-line"><span class="diff-orig">- items_count - 5</span><span class="diff-mut">+ items_count + 5</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#49</td><td><span class="loc-pill">pricing_engine.py:33</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Numeric constant: 5 -&gt; 6</span><div class="diff-line"><span class="diff-orig">- 5</span><span class="diff-mut">+ 6</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#50</td><td><span class="loc-pill">pricing_engine.py:33</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Numeric constant: 1.5 -&gt; 2.5</span><div class="diff-line"><span class="diff-orig">- 1.5</span><span class="diff-mut">+ 2.5</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#51</td><td><span class="loc-pill">pricing_engine.py:34</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Return: replace value with None</span><div class="diff-line"><span class="diff-orig">- return round(base_fee, 2)</span><span class="diff-mut">+ return None</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="SURVIVED"><td>#52</td><td><span class="loc-pill">pricing_engine.py:34</span><div class="reason-text">&lt;module&gt;.compute_shipping_fee</div></td><td><span class="code-block">Numeric constant: 2 -&gt; 3</span><div class="diff-line"><span class="diff-orig">- 2</span><span class="diff-mut">+ 3</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#53</td><td><span class="loc-pill">pricing_engine.py:39</span><div class="reason-text">&lt;module&gt;.evaluate_fraud_risk</div></td><td><span class="code-block">Boolean: &#x27;and&#x27; -&gt; &#x27;or&#x27;</span><div class="diff-line"><span class="diff-orig">- amount &gt; 5000.0 and country_mismatch</span><span class="diff-mut">+ amount &gt; 5000.0 or country_mismatch</span></div><div class="reason-text">Tests do not cover partial condition truth tables (True/False vs False/True).</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#54</td><td><span class="loc-pill">pricing_engine.py:39</span><div class="reason-text">&lt;module&gt;.evaluate_fraud_risk</div></td><td><span class="code-block">Boundary: &#x27;&gt;&#x27; -&gt; &#x27;&gt;=&#x27;</span><div class="diff-line"><span class="diff-orig">- amount &gt; 5000.0</span><span class="diff-mut">+ amount &gt;= 5000.0</span></div><div class="reason-text">Missing exact equality boundary test (x == threshold).</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#55</td><td><span class="loc-pill">pricing_engine.py:39</span><div class="reason-text">&lt;module&gt;.evaluate_fraud_risk</div></td><td><span class="code-block">Numeric constant: 5000.0 -&gt; 5001.0</span><div class="diff-line"><span class="diff-orig">- 5000.0</span><span class="diff-mut">+ 5001.0</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="KILLED"><td>#56</td><td><span class="loc-pill">pricing_engine.py:40</span><div class="reason-text">&lt;module&gt;.evaluate_fraud_risk</div></td><td><span class="code-block">Return: replace value with None</span><div class="diff-line"><span class="diff-orig">- return &#x27;BLOCK&#x27;</span><span class="diff-mut">+ return None</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#57</td><td><span class="loc-pill">pricing_engine.py:41</span><div class="reason-text">&lt;module&gt;.evaluate_fraud_risk</div></td><td><span class="code-block">Boolean: &#x27;or&#x27; -&gt; &#x27;and&#x27;</span><div class="diff-line"><span class="diff-orig">- failed_attempts &gt;= 3 or (amount &gt; 2000.0 and country_mismatch)</span><span class="diff-mut">+ failed_attempts &gt;= 3 and (amount &gt; 2000.0 and country_mismatch)</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="SURVIVED"><td>#58</td><td><span class="loc-pill">pricing_engine.py:41</span><div class="reason-text">&lt;module&gt;.evaluate_fraud_risk</div></td><td><span class="code-block">Boundary: &#x27;&gt;=&#x27; -&gt; &#x27;&gt;&#x27;</span><div class="diff-line"><span class="diff-orig">- failed_attempts &gt;= 3</span><span class="diff-mut">+ failed_attempts &gt; 3</span></div><div class="reason-text">Missing exact lower-inclusive boundary test.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#59</td><td><span class="loc-pill">pricing_engine.py:41</span><div class="reason-text">&lt;module&gt;.evaluate_fraud_risk</div></td><td><span class="code-block">Numeric constant: 3 -&gt; 4</span><div class="diff-line"><span class="diff-orig">- 3</span><span class="diff-mut">+ 4</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#60</td><td><span class="loc-pill">pricing_engine.py:41</span><div class="reason-text">&lt;module&gt;.evaluate_fraud_risk</div></td><td><span class="code-block">Boolean: &#x27;and&#x27; -&gt; &#x27;or&#x27;</span><div class="diff-line"><span class="diff-orig">- amount &gt; 2000.0 and country_mismatch</span><span class="diff-mut">+ amount &gt; 2000.0 or country_mismatch</span></div><div class="reason-text">Tests do not cover partial condition truth tables (True/False vs False/True).</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#61</td><td><span class="loc-pill">pricing_engine.py:41</span><div class="reason-text">&lt;module&gt;.evaluate_fraud_risk</div></td><td><span class="code-block">Boundary: &#x27;&gt;&#x27; -&gt; &#x27;&gt;=&#x27;</span><div class="diff-line"><span class="diff-orig">- amount &gt; 2000.0</span><span class="diff-mut">+ amount &gt;= 2000.0</span></div><div class="reason-text">Missing exact equality boundary test (x == threshold).</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#62</td><td><span class="loc-pill">pricing_engine.py:41</span><div class="reason-text">&lt;module&gt;.evaluate_fraud_risk</div></td><td><span class="code-block">Numeric constant: 2000.0 -&gt; 2001.0</span><div class="diff-line"><span class="diff-orig">- 2000.0</span><span class="diff-mut">+ 2001.0</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="KILLED"><td>#63</td><td><span class="loc-pill">pricing_engine.py:42</span><div class="reason-text">&lt;module&gt;.evaluate_fraud_risk</div></td><td><span class="code-block">Return: replace value with None</span><div class="diff-line"><span class="diff-orig">- return &#x27;REVIEW&#x27;</span><span class="diff-mut">+ return None</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#64</td><td><span class="loc-pill">pricing_engine.py:43</span><div class="reason-text">&lt;module&gt;.evaluate_fraud_risk</div></td><td><span class="code-block">Return: replace value with None</span><div class="diff-line"><span class="diff-orig">- return &#x27;ALLOW&#x27;</span><span class="diff-mut">+ return None</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="SURVIVED"><td>#65</td><td><span class="loc-pill">pricing_engine.py:46</span><div class="reason-text">&lt;module&gt;.apply_loyalty_points</div></td><td><span class="code-block">Boolean literal: False -&gt; True</span><div class="diff-line"><span class="diff-orig">- False</span><span class="diff-mut">+ True</span></div><div class="reason-text">Hardcoded boolean branch/return flag is untested.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#66</td><td><span class="loc-pill">pricing_engine.py:48</span><div class="reason-text">&lt;module&gt;.apply_loyalty_points</div></td><td><span class="code-block">Boundary: &#x27;&lt;=&#x27; -&gt; &#x27;&lt;&#x27;</span><div class="diff-line"><span class="diff-orig">- earned &lt;= 0</span><span class="diff-mut">+ earned &lt; 0</span></div><div class="reason-text">Missing exact upper-inclusive boundary test.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="SURVIVED"><td>#67</td><td><span class="loc-pill">pricing_engine.py:48</span><div class="reason-text">&lt;module&gt;.apply_loyalty_points</div></td><td><span class="code-block">Numeric constant: 0 -&gt; 1</span><div class="diff-line"><span class="diff-orig">- 0</span><span class="diff-mut">+ 1</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr><tr data-status="KILLED"><td>#68</td><td><span class="loc-pill">pricing_engine.py:49</span><div class="reason-text">&lt;module&gt;.apply_loyalty_points</div></td><td><span class="code-block">Return: replace value with None</span><div class="diff-line"><span class="diff-orig">- return balance</span><span class="diff-mut">+ return None</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#69</td><td><span class="loc-pill">pricing_engine.py:50</span><div class="reason-text">&lt;module&gt;.apply_loyalty_points</div></td><td><span class="code-block">Arithmetic: &#x27;*&#x27; -&gt; &#x27;//&#x27;</span><div class="diff-line"><span class="diff-orig">- earned * 2</span><span class="diff-mut">+ earned // 2</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#70</td><td><span class="loc-pill">pricing_engine.py:50</span><div class="reason-text">&lt;module&gt;.apply_loyalty_points</div></td><td><span class="code-block">Numeric constant: 2 -&gt; 3</span><div class="diff-line"><span class="diff-orig">- 2</span><span class="diff-mut">+ 3</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#71</td><td><span class="loc-pill">pricing_engine.py:51</span><div class="reason-text">&lt;module&gt;.apply_loyalty_points</div></td><td><span class="code-block">Return: replace value with None</span><div class="diff-line"><span class="diff-orig">- return balance + total_earned</span><span class="diff-mut">+ return None</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#72</td><td><span class="loc-pill">pricing_engine.py:51</span><div class="reason-text">&lt;module&gt;.apply_loyalty_points</div></td><td><span class="code-block">Arithmetic: &#x27;+&#x27; -&gt; &#x27;-&#x27;</span><div class="diff-line"><span class="diff-orig">- balance + total_earned</span><span class="diff-mut">+ balance - total_earned</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#73</td><td><span class="loc-pill">pricing_engine.py:56</span><div class="reason-text">&lt;module&gt;.average_cart_value</div></td><td><span class="code-block">Unary: remove &#x27;not&#x27;</span><div class="diff-line"><span class="diff-orig">- not totals</span><span class="diff-mut">+ totals</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#74</td><td><span class="loc-pill">pricing_engine.py:57</span><div class="reason-text">&lt;module&gt;.average_cart_value</div></td><td><span class="code-block">Return: replace value with None</span><div class="diff-line"><span class="diff-orig">- return 0.0</span><span class="diff-mut">+ return None</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#75</td><td><span class="loc-pill">pricing_engine.py:57</span><div class="reason-text">&lt;module&gt;.average_cart_value</div></td><td><span class="code-block">Numeric constant: 0.0 -&gt; 1</span><div class="diff-line"><span class="diff-orig">- 0.0</span><span class="diff-mut">+ 1</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#76</td><td><span class="loc-pill">pricing_engine.py:59</span><div class="reason-text">&lt;module&gt;.average_cart_value</div></td><td><span class="code-block">Return: replace value with None</span><div class="diff-line"><span class="diff-orig">- return round(sum(totals) / len(totals), 2)</span><span class="diff-mut">+ return None</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="KILLED"><td>#77</td><td><span class="loc-pill">pricing_engine.py:59</span><div class="reason-text">&lt;module&gt;.average_cart_value</div></td><td><span class="code-block">Arithmetic: &#x27;/&#x27; -&gt; &#x27;*&#x27;</span><div class="diff-line"><span class="diff-orig">- sum(totals) / len(totals)</span><span class="diff-mut">+ sum(totals) * len(totals)</span></div></td><td><span class="status-badge status-killed">KILLED</span></td></tr><tr data-status="SURVIVED"><td>#78</td><td><span class="loc-pill">pricing_engine.py:59</span><div class="reason-text">&lt;module&gt;.average_cart_value</div></td><td><span class="code-block">Numeric constant: 2 -&gt; 3</span><div class="diff-line"><span class="diff-orig">- 2</span><span class="diff-mut">+ 3</span></div><div class="reason-text">Numeric threshold or magic constant is not pinpointed by assertions.</div></td><td><span class="status-badge status-survived">SURVIVED</span></td></tr>
         </tbody>
     </table>
 </div>
 
+<div class="details-section" style="margin-top:24px;"><div class="details-header">AI Automated Pitfalls &amp; Verified Kill-Tests (heuristic/agentic | 26/40 verified, 0 self-healed, 12 equiv | Lifted: 83.3%)</div><div class="pitfall-list"><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-high">HIGH</span><strong>Mutable default argument in `average_cart_value`</strong><span class="loc-pill">pricing_engine.py:54</span></div><p class="pitfall-desc">Mutable default arguments (list/dict/set) are shared across calls, causing state leakage bugs.</p><pre class="code-pre"><code>def test_average_cart_value_no_mutable_default_leak():
+    # Verify repeated calls to average_cart_value do not share mutable state
+    import inspect
+    from pricing_engine import average_cart_value
+    sig = inspect.signature(average_cart_value)
+    for p in sig.parameters.values():
+        assert not isinstance(p.default, (list, dict, set))
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-low">LOW</span><strong>Mutant #1 survived: Boolean literal: False -&gt; True</strong><span class="loc-pill">pricing_engine.py:4</span><span class="status-badge status-timeout">LIKELY EQUIVALENT</span></div><p class="pitfall-desc">Hardcoded boolean branch/return flag is untested. (`False` -&gt; `True`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [SURVIVED_BOTH] &rarr; Iter 2: deep-differential-explorer [SURVIVED_BOTH] &rarr; Iter 3: edge-state-reflection [SURVIVED_BOTH] &rarr; Iter 3: equivalence-classifier [LIKELY_EQUIVALENT]</div><pre class="code-pre"><code>def test_kill_mutant_1_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Strengthen assertion for `False` -&gt; `True`
+    result = calculate_bulk_discount(1, 1, 1)
+    assert result is not None
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-high">HIGH</span><strong>Mutant #2 survived: Boolean: &#x27;or&#x27; -&gt; &#x27;and&#x27;</strong><span class="loc-pill">pricing_engine.py:6</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Tests only exercise all-true or all-false paths. (`quantity &lt;= 0 or unit_price &lt; 0` -&gt; `quantity &lt;= 0 and unit_price &lt; 0`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_2_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Auto-synthesized differential oracle for `quantity &lt;= 0 or unit_price &lt; 0` -&gt; `quantity &lt;= 0 and unit_price &lt; 0`
+    assert calculate_bulk_discount(-1, 1, 0) == 0.0
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-low">LOW</span><strong>Mutant #3 survived: Boundary: &#x27;&lt;=&#x27; -&gt; &#x27;&lt;&#x27;</strong><span class="loc-pill">pricing_engine.py:6</span><span class="status-badge status-timeout">LIKELY EQUIVALENT</span></div><p class="pitfall-desc">Missing exact upper-inclusive boundary test. (`quantity &lt;= 0` -&gt; `quantity &lt; 0`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [SURVIVED_BOTH] &rarr; Iter 2: deep-differential-explorer [SURVIVED_BOTH] &rarr; Iter 3: edge-state-reflection [SURVIVED_BOTH] &rarr; Iter 3: equivalence-classifier [LIKELY_EQUIVALENT]</div><pre class="code-pre"><code>def test_kill_mutant_3_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Strengthen assertion for `quantity &lt;= 0` -&gt; `quantity &lt; 0`
+    result = calculate_bulk_discount(1, 1, 1)
+    assert result is not None
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-medium">MEDIUM</span><strong>Mutant #4 survived: Numeric constant: 0 -&gt; 1</strong><span class="loc-pill">pricing_engine.py:6</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`0` -&gt; `1`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [KILLED]</div><pre class="code-pre"><code>def test_agent_kill_mutant_4_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Agent-verified oracle for `0` -&gt; `1`
+    assert calculate_bulk_discount(1, 1, False) == 1.0
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-low">LOW</span><strong>Mutant #5 survived: Boundary: &#x27;&lt;&#x27; -&gt; &#x27;&lt;=&#x27;</strong><span class="loc-pill">pricing_engine.py:6</span><span class="status-badge status-timeout">LIKELY EQUIVALENT</span></div><p class="pitfall-desc">Missing exact upper-exclusive boundary test. (`unit_price &lt; 0` -&gt; `unit_price &lt;= 0`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [SURVIVED_BOTH] &rarr; Iter 2: deep-differential-explorer [SURVIVED_BOTH] &rarr; Iter 3: edge-state-reflection [SURVIVED_BOTH] &rarr; Iter 3: equivalence-classifier [LIKELY_EQUIVALENT]</div><pre class="code-pre"><code>def test_kill_mutant_5_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Strengthen assertion for `unit_price &lt; 0` -&gt; `unit_price &lt;= 0`
+    result = calculate_bulk_discount(1, 1, 1)
+    assert result is not None
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-medium">MEDIUM</span><strong>Mutant #6 survived: Numeric constant: 0 -&gt; 1</strong><span class="loc-pill">pricing_engine.py:6</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`0` -&gt; `1`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [KILLED]</div><pre class="code-pre"><code>def test_agent_kill_mutant_6_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Agent-verified oracle for `0` -&gt; `1`
+    assert calculate_bulk_discount(1, 1, False) == 1.0
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-medium">MEDIUM</span><strong>Mutant #9 survived: Numeric constant: 0.0 -&gt; 1</strong><span class="loc-pill">pricing_engine.py:9</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`0.0` -&gt; `1`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [KILLED]</div><pre class="code-pre"><code>def test_agent_kill_mutant_9_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Agent-verified oracle for `0.0` -&gt; `1`
+    assert calculate_bulk_discount(1.0, 1, False) == 1.0
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-high">HIGH</span><strong>Mutant #10 survived: Boundary: &#x27;&gt;=&#x27; -&gt; &#x27;&gt;&#x27;</strong><span class="loc-pill">pricing_engine.py:10</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Missing exact lower-inclusive boundary test. (`quantity &gt;= 20` -&gt; `quantity &gt; 20`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_10_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Auto-synthesized differential oracle for `quantity &gt;= 20` -&gt; `quantity &gt; 20`
+    assert calculate_bulk_discount(20, 20, 20) == 260.0
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-medium">MEDIUM</span><strong>Mutant #11 survived: Numeric constant: 20 -&gt; 21</strong><span class="loc-pill">pricing_engine.py:10</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`20` -&gt; `21`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_11_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Auto-synthesized differential oracle for `20` -&gt; `21`
+    assert calculate_bulk_discount(20, 20, 20) == 260.0
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-high">HIGH</span><strong>Mutant #13 survived: Boundary: &#x27;&gt;=&#x27; -&gt; &#x27;&gt;&#x27;</strong><span class="loc-pill">pricing_engine.py:12</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Missing exact lower-inclusive boundary test. (`quantity &gt;= 10` -&gt; `quantity &gt; 10`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_13_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Auto-synthesized differential oracle for `quantity &gt;= 10` -&gt; `quantity &gt; 10`
+    assert calculate_bulk_discount(10, 10, 10) == 75.0
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-medium">MEDIUM</span><strong>Mutant #14 survived: Numeric constant: 10 -&gt; 11</strong><span class="loc-pill">pricing_engine.py:12</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`10` -&gt; `11`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_14_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Auto-synthesized differential oracle for `10` -&gt; `11`
+    assert calculate_bulk_discount(10, 10, 10) == 75.0
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-high">HIGH</span><strong>Mutant #17 survived: Boundary: &#x27;&gt;=&#x27; -&gt; &#x27;&gt;&#x27;</strong><span class="loc-pill">pricing_engine.py:15</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Missing exact lower-inclusive boundary test. (`quantity &gt;= 5` -&gt; `quantity &gt; 5`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_17_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Auto-synthesized differential oracle for `quantity &gt;= 5` -&gt; `quantity &gt; 5`
+    assert calculate_bulk_discount(5, 5, 5) == 21.25
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-medium">MEDIUM</span><strong>Mutant #18 survived: Numeric constant: 5 -&gt; 6</strong><span class="loc-pill">pricing_engine.py:15</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`5` -&gt; `6`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_18_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Auto-synthesized differential oracle for `5` -&gt; `6`
+    assert calculate_bulk_discount(5, 5, 5) == 21.25
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-low">LOW</span><strong>Mutant #21 survived: Boundary: &#x27;&gt;&#x27; -&gt; &#x27;&gt;=&#x27;</strong><span class="loc-pill">pricing_engine.py:18</span><span class="status-badge status-timeout">LIKELY EQUIVALENT</span></div><p class="pitfall-desc">Missing exact equality boundary test (x == threshold). (`discount_rate &gt; 0.4` -&gt; `discount_rate &gt;= 0.4`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [SURVIVED_BOTH] &rarr; Iter 2: deep-differential-explorer [SURVIVED_BOTH] &rarr; Iter 3: edge-state-reflection [SURVIVED_BOTH] &rarr; Iter 3: equivalence-classifier [LIKELY_EQUIVALENT]</div><pre class="code-pre"><code>def test_kill_mutant_21_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Strengthen assertion for `discount_rate &gt; 0.4` -&gt; `discount_rate &gt;= 0.4`
+    result = calculate_bulk_discount(1, 1, 1)
+    assert result is not None
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-low">LOW</span><strong>Mutant #22 survived: Numeric constant: 0.4 -&gt; 1.4</strong><span class="loc-pill">pricing_engine.py:18</span><span class="status-badge status-timeout">LIKELY EQUIVALENT</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`0.4` -&gt; `1.4`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [SURVIVED_BOTH] &rarr; Iter 2: deep-differential-explorer [SURVIVED_BOTH] &rarr; Iter 3: edge-state-reflection [SURVIVED_BOTH] &rarr; Iter 3: equivalence-classifier [LIKELY_EQUIVALENT]</div><pre class="code-pre"><code>def test_kill_mutant_22_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Strengthen assertion for `0.4` -&gt; `1.4`
+    result = calculate_bulk_discount(1, 1, 1)
+    assert result is not None
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-low">LOW</span><strong>Mutant #23 survived: Numeric constant: 0.4 -&gt; 1.4</strong><span class="loc-pill">pricing_engine.py:19</span><span class="status-badge status-timeout">LIKELY EQUIVALENT</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`0.4` -&gt; `1.4`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [SURVIVED_BOTH] &rarr; Iter 2: deep-differential-explorer [SURVIVED_BOTH] &rarr; Iter 3: edge-state-reflection [SURVIVED_BOTH] &rarr; Iter 3: equivalence-classifier [LIKELY_EQUIVALENT]</div><pre class="code-pre"><code>def test_kill_mutant_23_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Strengthen assertion for `0.4` -&gt; `1.4`
+    result = calculate_bulk_discount(1, 1, 1)
+    assert result is not None
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-medium">MEDIUM</span><strong>Mutant #29 survived: Numeric constant: 2 -&gt; 3</strong><span class="loc-pill">pricing_engine.py:22</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`2` -&gt; `3`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [KILLED]</div><pre class="code-pre"><code>def test_agent_kill_mutant_29_calculate_bulk_discount():
+    from pricing_engine import calculate_bulk_discount
+    # Agent-verified oracle for `2` -&gt; `3`
+    assert calculate_bulk_discount(0.01, 19, False) == 0.17
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-low">LOW</span><strong>Mutant #30 survived: Boolean literal: False -&gt; True</strong><span class="loc-pill">pricing_engine.py:25</span><span class="status-badge status-timeout">LIKELY EQUIVALENT</span></div><p class="pitfall-desc">Hardcoded boolean branch/return flag is untested. (`False` -&gt; `True`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [SURVIVED_BOTH] &rarr; Iter 2: deep-differential-explorer [SURVIVED_BOTH] &rarr; Iter 3: edge-state-reflection [SURVIVED_BOTH] &rarr; Iter 3: equivalence-classifier [LIKELY_EQUIVALENT]</div><pre class="code-pre"><code>def test_kill_mutant_30_compute_shipping_fee():
+    from pricing_engine import compute_shipping_fee
+    # Strengthen assertion for `False` -&gt; `True`
+    result = compute_shipping_fee(1, 1, 1)
+    assert result is not None
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-low">LOW</span><strong>Mutant #31 survived: Numeric constant: 1 -&gt; 2</strong><span class="loc-pill">pricing_engine.py:25</span><span class="status-badge status-timeout">LIKELY EQUIVALENT</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`1` -&gt; `2`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [SURVIVED_BOTH] &rarr; Iter 2: deep-differential-explorer [SURVIVED_BOTH] &rarr; Iter 3: edge-state-reflection [SURVIVED_BOTH] &rarr; Iter 3: equivalence-classifier [LIKELY_EQUIVALENT]</div><pre class="code-pre"><code>def test_kill_mutant_31_compute_shipping_fee():
+    from pricing_engine import compute_shipping_fee
+    # Strengthen assertion for `1` -&gt; `2`
+    result = compute_shipping_fee(1, 1, 1)
+    assert result is not None
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-medium">MEDIUM</span><strong>Mutant #33 survived: Numeric constant: 0 -&gt; 1</strong><span class="loc-pill">pricing_engine.py:27</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`0` -&gt; `1`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_33_compute_shipping_fee():
+    from pricing_engine import compute_shipping_fee
+    # Auto-synthesized differential oracle for `0` -&gt; `1`
+    assert compute_shipping_fee(0, 0, 1) == 7.0
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-high">HIGH</span><strong>Mutant #36 survived: Boolean: &#x27;and&#x27; -&gt; &#x27;or&#x27;</strong><span class="loc-pill">pricing_engine.py:29</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Tests do not cover partial condition truth tables (True/False vs False/True). (`order_total &gt;= 100.0 and (not express)` -&gt; `order_total &gt;= 100.0 or not express`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_36_compute_shipping_fee():
+    from pricing_engine import compute_shipping_fee
+    # Auto-synthesized differential oracle for `order_total &gt;= 100.0 and (not express)` -&gt; `order_total &gt;= 100.0 or not express`
+    assert compute_shipping_fee(100.0, 100.0, 100.0) == 157.5
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-high">HIGH</span><strong>Mutant #37 survived: Boundary: &#x27;&gt;=&#x27; -&gt; &#x27;&gt;&#x27;</strong><span class="loc-pill">pricing_engine.py:29</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Missing exact lower-inclusive boundary test. (`order_total &gt;= 100.0` -&gt; `order_total &gt; 100.0`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_37_compute_shipping_fee():
+    from pricing_engine import compute_shipping_fee
+    # Auto-synthesized differential oracle for `order_total &gt;= 100.0` -&gt; `order_total &gt; 100.0`
+    assert compute_shipping_fee(100.0, 0, 100.0) == 0.0
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-medium">MEDIUM</span><strong>Mutant #38 survived: Numeric constant: 100.0 -&gt; 101.0</strong><span class="loc-pill">pricing_engine.py:29</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`100.0` -&gt; `101.0`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_38_compute_shipping_fee():
+    from pricing_engine import compute_shipping_fee
+    # Auto-synthesized differential oracle for `100.0` -&gt; `101.0`
+    assert compute_shipping_fee(100.0, 0, 100.0) == 0.0
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-medium">MEDIUM</span><strong>Mutant #43 survived: Numeric constant: 7.0 -&gt; 8.0</strong><span class="loc-pill">pricing_engine.py:31</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`7.0` -&gt; `8.0`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_43_compute_shipping_fee():
+    from pricing_engine import compute_shipping_fee
+    # Auto-synthesized differential oracle for `7.0` -&gt; `8.0`
+    assert compute_shipping_fee(7.0, 0, 7.0) == 10.0
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-low">LOW</span><strong>Mutant #44 survived: Boundary: &#x27;&gt;&#x27; -&gt; &#x27;&gt;=&#x27;</strong><span class="loc-pill">pricing_engine.py:32</span><span class="status-badge status-timeout">LIKELY EQUIVALENT</span></div><p class="pitfall-desc">Missing exact equality boundary test (x == threshold). (`items_count &gt; 5` -&gt; `items_count &gt;= 5`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [SURVIVED_BOTH] &rarr; Iter 2: deep-differential-explorer [SURVIVED_BOTH] &rarr; Iter 3: edge-state-reflection [SURVIVED_BOTH] &rarr; Iter 3: equivalence-classifier [LIKELY_EQUIVALENT]</div><pre class="code-pre"><code>def test_kill_mutant_44_compute_shipping_fee():
+    from pricing_engine import compute_shipping_fee
+    # Strengthen assertion for `items_count &gt; 5` -&gt; `items_count &gt;= 5`
+    result = compute_shipping_fee(1, 1, 1)
+    assert result is not None
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-medium">MEDIUM</span><strong>Mutant #45 survived: Numeric constant: 5 -&gt; 6</strong><span class="loc-pill">pricing_engine.py:32</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`5` -&gt; `6`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_45_compute_shipping_fee():
+    from pricing_engine import compute_shipping_fee
+    # Auto-synthesized differential oracle for `5` -&gt; `6`
+    assert compute_shipping_fee(5, 5, 6) == 16.5
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-low">LOW</span><strong>Mutant #52 survived: Numeric constant: 2 -&gt; 3</strong><span class="loc-pill">pricing_engine.py:34</span><span class="status-badge status-timeout">LIKELY EQUIVALENT</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`2` -&gt; `3`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [SURVIVED_BOTH] &rarr; Iter 2: deep-differential-explorer [SURVIVED_BOTH] &rarr; Iter 3: edge-state-reflection [SURVIVED_BOTH] &rarr; Iter 3: equivalence-classifier [LIKELY_EQUIVALENT]</div><pre class="code-pre"><code>def test_kill_mutant_52_compute_shipping_fee():
+    from pricing_engine import compute_shipping_fee
+    # Strengthen assertion for `2` -&gt; `3`
+    result = compute_shipping_fee(1, 1, 1)
+    assert result is not None
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-high">HIGH</span><strong>Mutant #53 survived: Boolean: &#x27;and&#x27; -&gt; &#x27;or&#x27;</strong><span class="loc-pill">pricing_engine.py:39</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Tests do not cover partial condition truth tables (True/False vs False/True). (`amount &gt; 5000.0 and country_mismatch` -&gt; `amount &gt; 5000.0 or country_mismatch`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_53_evaluate_fraud_risk():
+    from pricing_engine import evaluate_fraud_risk
+    # Auto-synthesized differential oracle for `amount &gt; 5000.0 and country_mismatch` -&gt; `amount &gt; 5000.0 or country_mismatch`
+    assert evaluate_fraud_risk(5000.0, 5000.0, 5000.0) == &#x27;REVIEW&#x27;
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-high">HIGH</span><strong>Mutant #54 survived: Boundary: &#x27;&gt;&#x27; -&gt; &#x27;&gt;=&#x27;</strong><span class="loc-pill">pricing_engine.py:39</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Missing exact equality boundary test (x == threshold). (`amount &gt; 5000.0` -&gt; `amount &gt;= 5000.0`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_54_evaluate_fraud_risk():
+    from pricing_engine import evaluate_fraud_risk
+    # Auto-synthesized differential oracle for `amount &gt; 5000.0` -&gt; `amount &gt;= 5000.0`
+    assert evaluate_fraud_risk(5000.0, 5000.0, 5000.0) == &#x27;REVIEW&#x27;
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-medium">MEDIUM</span><strong>Mutant #55 survived: Numeric constant: 5000.0 -&gt; 5001.0</strong><span class="loc-pill">pricing_engine.py:39</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`5000.0` -&gt; `5001.0`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [KILLED]</div><pre class="code-pre"><code>def test_agent_kill_mutant_55_evaluate_fraud_risk():
+    from pricing_engine import evaluate_fraud_risk
+    # Agent-verified oracle for `5000.0` -&gt; `5001.0`
+    assert evaluate_fraud_risk(5001.0, 5000, True) == &#x27;BLOCK&#x27;
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-high">HIGH</span><strong>Mutant #58 survived: Boundary: &#x27;&gt;=&#x27; -&gt; &#x27;&gt;&#x27;</strong><span class="loc-pill">pricing_engine.py:41</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Missing exact lower-inclusive boundary test. (`failed_attempts &gt;= 3` -&gt; `failed_attempts &gt; 3`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_58_evaluate_fraud_risk():
+    from pricing_engine import evaluate_fraud_risk
+    # Auto-synthesized differential oracle for `failed_attempts &gt;= 3` -&gt; `failed_attempts &gt; 3`
+    assert evaluate_fraud_risk(3, 3, 3) == &#x27;REVIEW&#x27;
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-medium">MEDIUM</span><strong>Mutant #59 survived: Numeric constant: 3 -&gt; 4</strong><span class="loc-pill">pricing_engine.py:41</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`3` -&gt; `4`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_59_evaluate_fraud_risk():
+    from pricing_engine import evaluate_fraud_risk
+    # Auto-synthesized differential oracle for `3` -&gt; `4`
+    assert evaluate_fraud_risk(3, 3, 3) == &#x27;REVIEW&#x27;
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-high">HIGH</span><strong>Mutant #60 survived: Boolean: &#x27;and&#x27; -&gt; &#x27;or&#x27;</strong><span class="loc-pill">pricing_engine.py:41</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Tests do not cover partial condition truth tables (True/False vs False/True). (`amount &gt; 2000.0 and country_mismatch` -&gt; `amount &gt; 2000.0 or country_mismatch`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_60_evaluate_fraud_risk():
+    from pricing_engine import evaluate_fraud_risk
+    # Auto-synthesized differential oracle for `amount &gt; 2000.0 and country_mismatch` -&gt; `amount &gt; 2000.0 or country_mismatch`
+    assert evaluate_fraud_risk(2000.0, 0, 2000.0) == &#x27;ALLOW&#x27;
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-high">HIGH</span><strong>Mutant #61 survived: Boundary: &#x27;&gt;&#x27; -&gt; &#x27;&gt;=&#x27;</strong><span class="loc-pill">pricing_engine.py:41</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Missing exact equality boundary test (x == threshold). (`amount &gt; 2000.0` -&gt; `amount &gt;= 2000.0`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_61_evaluate_fraud_risk():
+    from pricing_engine import evaluate_fraud_risk
+    # Auto-synthesized differential oracle for `amount &gt; 2000.0` -&gt; `amount &gt;= 2000.0`
+    assert evaluate_fraud_risk(2000.0, 0, 2000.0) == &#x27;ALLOW&#x27;
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-medium">MEDIUM</span><strong>Mutant #62 survived: Numeric constant: 2000.0 -&gt; 2001.0</strong><span class="loc-pill">pricing_engine.py:41</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`2000.0` -&gt; `2001.0`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [KILLED]</div><pre class="code-pre"><code>def test_agent_kill_mutant_62_evaluate_fraud_risk():
+    from pricing_engine import evaluate_fraud_risk
+    # Agent-verified oracle for `2000.0` -&gt; `2001.0`
+    assert evaluate_fraud_risk(2001.0, 2, True) == &#x27;REVIEW&#x27;
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-low">LOW</span><strong>Mutant #65 survived: Boolean literal: False -&gt; True</strong><span class="loc-pill">pricing_engine.py:46</span><span class="status-badge status-timeout">LIKELY EQUIVALENT</span></div><p class="pitfall-desc">Hardcoded boolean branch/return flag is untested. (`False` -&gt; `True`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [SURVIVED_BOTH] &rarr; Iter 2: deep-differential-explorer [SURVIVED_BOTH] &rarr; Iter 3: edge-state-reflection [SURVIVED_BOTH] &rarr; Iter 3: equivalence-classifier [LIKELY_EQUIVALENT]</div><pre class="code-pre"><code>def test_kill_mutant_65_apply_loyalty_points():
+    from pricing_engine import apply_loyalty_points
+    # Strengthen assertion for `False` -&gt; `True`
+    result = apply_loyalty_points(1, 1, 1)
+    assert result is not None
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-low">LOW</span><strong>Mutant #66 survived: Boundary: &#x27;&lt;=&#x27; -&gt; &#x27;&lt;&#x27;</strong><span class="loc-pill">pricing_engine.py:48</span><span class="status-badge status-timeout">LIKELY EQUIVALENT</span></div><p class="pitfall-desc">Missing exact upper-inclusive boundary test. (`earned &lt;= 0` -&gt; `earned &lt; 0`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [SURVIVED_BOTH] &rarr; Iter 2: deep-differential-explorer [SURVIVED_BOTH] &rarr; Iter 3: edge-state-reflection [SURVIVED_BOTH] &rarr; Iter 3: equivalence-classifier [LIKELY_EQUIVALENT]</div><pre class="code-pre"><code>def test_kill_mutant_66_apply_loyalty_points():
+    from pricing_engine import apply_loyalty_points
+    # Strengthen assertion for `earned &lt;= 0` -&gt; `earned &lt; 0`
+    result = apply_loyalty_points(1, 1, 1)
+    assert result is not None
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-medium">MEDIUM</span><strong>Mutant #67 survived: Numeric constant: 0 -&gt; 1</strong><span class="loc-pill">pricing_engine.py:48</span><span class="status-badge status-killed">VERIFIED KILL</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`0` -&gt; `1`)</p><div class="reason-text">Agent Trace: Iter 1: initial-oracle-verify [KILLED]</div><pre class="code-pre"><code>def test_ai_kill_mutant_67_apply_loyalty_points():
+    from pricing_engine import apply_loyalty_points
+    # Auto-synthesized differential oracle for `0` -&gt; `1`
+    assert apply_loyalty_points(0, 1, 0) == 1
+</code></pre></div><div class="pitfall-card"><div class="pitfall-head"><span class="sev-badge sev-medium">MEDIUM</span><strong>Mutant #78 survived: Numeric constant: 2 -&gt; 3</strong><span class="loc-pill">pricing_engine.py:59</span><span class="status-badge status-nocov">UNVERIFIED</span></div><p class="pitfall-desc">Numeric threshold or magic constant is not pinpointed by assertions. (`2` -&gt; `3`)</p><div class="reason-text">Agent Trace: Iter 1: ast-branch-constant-miner [CLEAN_FAIL] &rarr; Iter 2: deep-differential-explorer [CLEAN_FAIL] &rarr; Iter 3: edge-state-reflection [CLEAN_FAIL]</div><pre class="code-pre"><code>def test_kill_mutant_78_average_cart_value():
+    from pricing_engine import average_cart_value
+    # Strengthen assertion for `2` -&gt; `3`
+    result = average_cart_value(1, 1)
+    assert result is not None
+</code></pre></div></div></div>
+
 </div>
+<script>
+function filterRows(status, btn) {
+    document.querySelectorAll('.filter-bar button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('#mutant-tbody tr').forEach(tr => {
+        tr.style.display = (status === 'ALL' || tr.dataset.status === status) ? '' : 'none';
+    });
+}
+</script>
 </body>
 </html>

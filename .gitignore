@@ -4,6 +4,7 @@ __pycache__/
 *$py.class
 
 # Environments
+.venv/
 venv/
 env/
 ENV/
@@ -16,3 +17,7 @@ ENV/
 .idea/
 .DS_Store
 *.bak
+
+# Generated reports
+mutation_report.json
+benchmark_report.json
