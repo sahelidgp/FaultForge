@@ -1,8 +1,8 @@
-# 🧬 FaultForge v3.0: Sandboxed Mutation Testing & AI Pitfall Automation
+# 🧬 FaultForge v3.1: Sandboxed Mutation Testing, LangGraph Agentic AI & FastAPI Studio
 
-> 🚀 FaultForge measures whether your tests actually catch real bugs—exposing test blind spots hidden behind high line coverage, and automatically generating AI-verified pitfalls and remediation tests.
+> 🚀 FaultForge measures whether your tests actually catch real bugs—exposing test blind spots hidden behind high line coverage, and automatically generating **LangGraph-verified** pitfalls and remediation tests (100% free stack).
 
-FaultForge parses Python modules into Abstract Syntax Trees (AST), injects isolated logical faults across **6 operator categories**, executes your `pytest` suite in **bytecode-disabled temporary sandboxes** (`-B`), measures the **Line Coverage vs. Mutation Score Blind-Spot Gap**, and uses an **AI Pitfall Automation Engine** to discover semantic traps and synthesize sandbox-verified kill-tests.
+FaultForge parses Python modules into Abstract Syntax Trees (AST), injects isolated logical faults across **6 operator categories**, executes your `pytest` suite in **bytecode-disabled temporary sandboxes** (`-B`), measures the **Line Coverage vs. Mutation Score Blind-Spot Gap**, and uses a **LangGraph `StateGraph` agent** (`planner` → `generator` → `verifier` → conditional retry / `equivalence_classifier`) to synthesize sandbox-verified kill-tests—exposed via CLI, HTML dashboard, and a live **FastAPI Studio Web UI**.
 
 ---
 
@@ -21,7 +21,13 @@ Measured locally with `python -m src.cli --benchmark --workers 4`:
 
 ---
 
-## 🖥️ Interactive Execution Dashboard (`mutation_report.html`)
+## 🖥️ Live FastAPI Studio UI (`python -m src.cli --ui`)
+
+![FaultForge v3.1 FastAPI Studio](assets/faultforge_fastapi_studio.png)
+
+---
+
+## 📊 Interactive HTML Execution Dashboard (`mutation_report.html`)
 
 ![FaultForge v3.0 Dashboard](assets/faultforge_v3_dashboard.png)
 
@@ -81,19 +87,19 @@ python -m src.cli \
   --target examples/order_pricing/pricing_engine.py \
   --tests examples/order_pricing/test_pricing_engine.py \
   --ai-pitfalls \
-  --write-ai-tests examples/order_pricing/test_ai_remediations.py \
+  --write-ai-tests ai_generated_tests/test_ai_remediations.py \
   --no-open
 ```
 
-### 2. Use Live LLM Provider (Optional)
+### 2. Use Optional Free Live LLM Provider (Gemini Free Tier / Local Ollama)
 ```bash
-# Gemini
+# Google AI Studio Free Tier (Gemini)
 export GEMINI_API_KEY="your-key"
 python -m src.cli --target ... --tests ... --ai-pitfalls --ai-provider gemini
 
-# OpenAI or local Ollama
-export OPENAI_API_KEY="your-key"
-python -m src.cli --target ... --tests ... --ai-pitfalls --ai-provider openai
+# Local Ollama (Zero API Cost)
+export OLLAMA_HOST="http://localhost:11434"
+python -m src.cli --target ... --tests ... --ai-pitfalls --ai-provider ollama
 ```
 
 ### 3. Run Sequential vs. Parallel Benchmark
