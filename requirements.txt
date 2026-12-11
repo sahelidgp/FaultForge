@@ -1,1 +1,5 @@
-pytest
+pytest>=7.0
+langgraph>=1.0.0
+langchain-core>=1.0.0
+fastapi>=0.115.0
+uvicorn>=0.30.0

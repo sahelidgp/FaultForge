@@ -4,11 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "faultforge"
-version = "3.0.0"
-description = "Sandboxed Python AST Mutation Testing & AI Pitfall Automation"
+version = "3.1.0"
+description = "Sandboxed Python AST Mutation Testing with LangGraph Agentic AI & FastAPI UI"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["pytest>=7.0"]
+dependencies = [
+    "pytest>=7.0",
+    "langgraph>=1.0.0",
+    "langchain-core>=1.0.0",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+]
 
 [project.scripts]
 faultforge = "src.cli:main"

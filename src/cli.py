@@ -87,12 +87,34 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Run sequential vs. parallel + AI-lift benchmark and output benchmark_report.json",
     )
+    parser.add_argument(
+        "--ui",
+        action="store_true",
+        help="Launch the interactive FastAPI Web UI studio (http://127.0.0.1:8000)",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="Port for the FastAPI Web UI server (default: 8000)",
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.ui:
+        import webbrowser
+        from src.api import start_ui_server
+
+        url = f"http://127.0.0.1:{args.port}"
+        print_info(f"Starting FaultForge FastAPI Web UI at {url} ...")
+        if not args.no_open and not os.environ.get("CI"):
+            webbrowser.open(url)
+        start_ui_server(host="127.0.0.1", port=args.port)
+        return 0
 
     if args.benchmark:
         target = args.target or "examples/order_pricing/pricing_engine.py"
@@ -109,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if not args.target or not args.tests:
-        parser.error("--target and --tests are required unless --benchmark is specified.")
+        parser.error("--target and --tests are required unless --benchmark or --ui is specified.")
 
     if not Path(args.target).exists() or not Path(args.tests).exists():
         print_failure("Error: Target or Test path not found.")

@@ -167,6 +167,9 @@ def get_executable_lines(source_code: str, filename: str = "<string>") -> set[in
 def _build_env(extra_paths: list[Path]) -> dict[str, str]:
     env = os.environ.copy()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+    env["LANGSMITH_TRACING"] = "false"
+    env["LANGCHAIN_TRACING_V2"] = "false"
     joined = os.pathsep.join(str(p) for p in extra_paths)
     existing = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = f"{joined}{os.pathsep}{existing}" if existing else joined

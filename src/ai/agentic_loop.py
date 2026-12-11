@@ -2,13 +2,17 @@ from __future__ import annotations
 
 import ast
 import itertools
+import json
 import os
 import re
 import tempfile
 import urllib.error
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
+
+from langchain_core.tools import tool
+from langgraph.graph import END, START, StateGraph
 
 from src.core.ast_hacker import apply_mutation, discover_mutations
 from src.core.engine import (
@@ -22,12 +26,12 @@ from src.core.engine import (
 
 @dataclass
 class AgentTraceStep:
-    """Single Plan -> Act -> Observe step recorded by the agentic loop."""
+    """Single Plan -> Act -> Observe step recorded by the LangGraph agent."""
 
     iteration: int
     strategy: str
     observation: str
-    outcome: str  # KILLED | CLEAN_FAIL | SURVIVED_BOTH | NO_CANDIDATE | LIKELY_EQUIVALENT
+    outcome: str  # KILLED | CLEAN_FAIL | SURVIVED_BOTH | LIKELY_EQUIVALENT
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -40,7 +44,7 @@ class AgentTraceStep:
 
 @dataclass
 class AgenticResolution:
-    """Final resolution for a single survived/uncovered mutant after agentic iterations."""
+    """Final resolution returned by the LangGraph workflow for one mutant."""
 
     mutant_id: int
     verified: bool
@@ -64,6 +68,32 @@ class AgenticResolution:
         }
 
 
+class AgentState(TypedDict):
+    """Shared LangGraph state passed between Planner, Generator, Verifier, and Reflector nodes."""
+
+    abs_target: str
+    abs_tests: str
+    source_code: str
+    mutant: dict[str, Any]
+    fn_short: str
+    mod_name: str
+    provider: str
+    model_name: str
+    max_iters: int
+    iteration: int
+    fn_ctx: dict[str, Any]
+    current_test: str
+    best_test: str
+    strategy: str
+    verify_status: str
+    observation: str
+    total_probes: int
+    trace: list[dict[str, Any]]
+    verified: bool
+    likely_equivalent: bool
+    note: str
+
+
 def _module_import_name(rel_file: str) -> str:
     clean = rel_file.replace("\\", "/")
     if clean.endswith(".py"):
@@ -83,7 +113,7 @@ def _annotation_name(ann: ast.AST | None) -> str:
 
 
 def extract_function_context(source_code: str, fn_short: str) -> dict[str, Any]:
-    """Tool 1: Inspect enclosing function AST for parameter types and exact branch constants."""
+    """Inspect enclosing function AST for parameter types and exact branch constants."""
     tree = ast.parse(source_code)
     fn_node: ast.FunctionDef | None = None
     for node in ast.walk(tree):
@@ -92,7 +122,7 @@ def extract_function_context(source_code: str, fn_short: str) -> dict[str, Any]:
             break
 
     if fn_node is None:
-        return {"found": False, "params": [], "param_types": {}, "constants": []}
+        return {"found": False, "params": [], "param_types": {}, "constants": [], "source_segment": ""}
 
     params: list[str] = []
     param_types: dict[str, str] = {}
@@ -111,7 +141,9 @@ def extract_function_context(source_code: str, fn_short: str) -> dict[str, Any]:
             elif isinstance(val, int):
                 constants.extend([val, val - 1, val + 1])
             elif isinstance(val, float):
-                constants.extend([val, round(val - 1.0, 4), round(val + 1.0, 4), round(val - 0.01, 4), round(val + 0.01, 4)])
+                constants.extend(
+                    [val, round(val - 1.0, 4), round(val + 1.0, 4), round(val - 0.01, 4), round(val + 0.01, 4)]
+                )
             elif isinstance(val, str) and len(val) <= 32:
                 constants.append(val)
         elif isinstance(sub, ast.UnaryOp) and isinstance(sub.op, ast.USub) and isinstance(sub.operand, ast.Constant):
@@ -119,7 +151,6 @@ def extract_function_context(source_code: str, fn_short: str) -> dict[str, Any]:
             if isinstance(v, (int, float)) and not isinstance(v, bool):
                 constants.append(-v)
 
-    # Deduplicate preserving order
     deduped: list[Any] = []
     seen: set[tuple[type, Any]] = set()
     for item in constants:
@@ -144,7 +175,7 @@ def _candidate_values_for_param(
     boundary_val: int | float | None,
     deep_mode: bool = False,
 ) -> list[Any]:
-    """Build targeted candidate values for a parameter using AST type hints & mined constants."""
+    """Build type-appropriate candidate inputs from parameter annotations & AST constants."""
     if "bool" in type_hint or param_name.startswith(("is_", "has_", "allow_", "bonus", "express", "country_")):
         return [False, True]
     if "list" in type_hint or param_name in ("totals", "items", "values", "nums", "history"):
@@ -167,8 +198,15 @@ def _candidate_values_for_param(
     if deep_mode:
         ordered.extend([0.0, 0.5, -5, 50, 1000])
 
-    # Narrow int params to ints when annotated as int
-    is_int_only = type_hint == "int" or param_name in ("quantity", "count", "items_count", "failed_attempts", "balance", "earned", "age")
+    is_int_only = type_hint == "int" or param_name in (
+        "quantity",
+        "count",
+        "items_count",
+        "failed_attempts",
+        "balance",
+        "earned",
+        "age",
+    )
     result: list[Any] = []
     seen: set[tuple[type, Any]] = set()
     for v in ordered:
@@ -194,14 +232,14 @@ def _extract_boundary_value(expr: str) -> int | float | None:
 
 def _differential_probe_search(
     source_code: str,
-    mutant: MutantResult,
+    mutant_dict: dict[str, Any],
     fn_ctx: dict[str, Any],
     mod_name: str,
     fn_name: str,
     deep_mode: bool = False,
 ) -> tuple[str | None, int]:
-    """Tool 2: Run differential execution across mined domain inputs to find a distinguishing assertion."""
-    params = fn_ctx["params"]
+    """Run in-memory differential checks to find inputs where original != mutated."""
+    params = fn_ctx.get("params", [])
     if not params or len(params) > 4:
         return (None, 0)
 
@@ -210,7 +248,9 @@ def _differential_probe_search(
         (
             t
             for t in targets
-            if t.line == mutant.line and t.name == mutant.name and t.original_code == mutant.original_code
+            if t.line == mutant_dict["line"]
+            and t.name == mutant_dict["name"]
+            and t.original_code == mutant_dict["original_code"]
         ),
         None,
     )
@@ -231,7 +271,7 @@ def _differential_probe_search(
     if not callable(orig_fn) or not callable(mut_fn):
         return (None, 0)
 
-    boundary_val = _extract_boundary_value(mutant.original_code)
+    boundary_val = _extract_boundary_value(mutant_dict["original_code"])
     per_param_lists = [
         _candidate_values_for_param(
             p,
@@ -247,12 +287,14 @@ def _differential_probe_search(
     probes_run = 0
     for args in itertools.islice(itertools.product(*per_param_lists), max_probes):
         probes_run += 1
+        call_orig_args = [list(a) if isinstance(a, list) else a for a in args]
+        call_mut_args = [list(a) if isinstance(a, list) else a for a in args]
         try:
-            expected = orig_fn(*args)
+            expected = orig_fn(*call_orig_args)
         except Exception:
             continue
         try:
-            actual = mut_fn(*args)
+            actual = mut_fn(*call_mut_args)
             differs = actual != expected
         except Exception:
             differs = True
@@ -265,9 +307,9 @@ def _differential_probe_search(
                 else f"assert {fn_name}({args_str}) == {expected!r}"
             )
             code = (
-                f"def test_agent_kill_mutant_{mutant.id}_{fn_name}():\n"
+                f"def test_agent_kill_mutant_{mutant_dict['id']}_{fn_name}():\n"
                 f"    from {mod_name} import {fn_name}\n"
-                f"    # Agent-verified oracle for `{mutant.original_code}` -> `{mutant.mutated_code}`\n"
+                f"    # Agent-verified oracle for `{mutant_dict['original_code']}` -> `{mutant_dict['mutated_code']}`\n"
                 f"    {assertion}\n"
             )
             return (code, probes_run)
@@ -278,10 +320,10 @@ def _differential_probe_search(
 def _sandbox_verify_with_observation(
     abs_target: Path,
     abs_tests: Path,
-    mutant: MutantResult,
+    mutant_dict: dict[str, Any],
     test_code: str,
 ) -> tuple[str, str]:
-    """Tool 3: Execute test_code in sandbox against clean and mutated code, returning (status, observation)."""
+    """Execute test_code inside an isolated sandbox against clean & mutated code."""
     try:
         ast.parse(test_code)
     except SyntaxError as exc:
@@ -292,11 +334,11 @@ def _sandbox_verify_with_observation(
         ws = Path(tmp) / "sandbox"
         _copy_project_to_sandbox(common_root, ws)
 
-        ws_target = ws / Path(mutant.file)
+        ws_target = ws / Path(mutant_dict["file"])
         if not ws_target.exists() and abs_target.is_file():
             ws_target = ws / abs_target.relative_to(common_root)
         if not ws_target.exists():
-            return ("CLEAN_FAIL", f"Target file not found in sandbox: {mutant.file}")
+            return ("CLEAN_FAIL", f"Target file not found in sandbox: {mutant_dict['file']}")
 
         ws_ai_test = ws / "test_agent_candidate.py"
         ws_ai_test.write_text(test_code, encoding="utf-8")
@@ -312,7 +354,9 @@ def _sandbox_verify_with_observation(
             (
                 t
                 for t in targets
-                if t.line == mutant.line and t.name == mutant.name and t.original_code == mutant.original_code
+                if t.line == mutant_dict["line"]
+                and t.name == mutant_dict["name"]
+                and t.original_code == mutant_dict["original_code"]
             ),
             None,
         )
@@ -327,16 +371,52 @@ def _sandbox_verify_with_observation(
         return ("SURVIVED_BOTH", f"Test passed on both clean and mutated code.\n{mut_out[-200:]}")
 
 
+# ---------------------------------------------------------------------------
+# LangChain @tool definitions (directly inspectable & reusable by agents)
+# ---------------------------------------------------------------------------
+
+
+@tool
+def ast_context_tool(source_code: str, function_name: str) -> str:
+    """Extract parameter types and branch constants from a Python function's AST."""
+    ctx = extract_function_context(source_code, function_name)
+    return json.dumps(ctx, default=str)
+
+
+@tool
+def differential_probe_tool(
+    source_code: str,
+    mutant_json: str,
+    fn_ctx_json: str,
+    mod_name: str,
+    fn_name: str,
+    deep_mode: bool = False,
+) -> str:
+    """Search mined branch inputs in-memory to find a distinguishing pytest assertion."""
+    mutant_dict = json.loads(mutant_json)
+    fn_ctx = json.loads(fn_ctx_json)
+    code, probes = _differential_probe_search(source_code, mutant_dict, fn_ctx, mod_name, fn_name, deep_mode=deep_mode)
+    return json.dumps({"code": code, "probes": probes})
+
+
+@tool
+def sandbox_verify_tool(abs_target: str, abs_tests: str, mutant_json: str, test_code: str) -> str:
+    """Run candidate pytest code in an isolated sandbox against clean and mutated code."""
+    mutant_dict = json.loads(mutant_json)
+    status, obs = _sandbox_verify_with_observation(Path(abs_target), Path(abs_tests), mutant_dict, test_code)
+    return json.dumps({"status": status, "observation": obs})
+
+
 def _free_llm_repair_attempt(
     provider: str,
     model: str,
     rel_file: str,
     fn_source: str,
-    mutant: MutantResult,
+    mutant_dict: dict[str, Any],
     prev_test: str,
     observation: str,
 ) -> str | None:
-    """Tool 4 (Optional Free-Tier Gemini / Local Ollama): Repair or synthesize test from traceback."""
+    """Optional free-tier Gemini / local Ollama reflection step using sandbox traceback."""
     if provider not in ("gemini", "ollama"):
         return None
     from src.ai.pitfall_generator import _http_post_json
@@ -346,8 +426,8 @@ def _free_llm_repair_attempt(
         "You are an autonomous Python pytest agent.\n"
         f"Target module import path: `{mod_name}`\n"
         f"Function code:\n```python\n{fn_source}\n```\n"
-        f"Surviving mutant #{mutant.id} at line {mutant.line}: "
-        f"`{mutant.original_code}` -> `{mutant.mutated_code}` ({mutant.name}).\n"
+        f"Surviving mutant #{mutant_dict['id']} at line {mutant_dict['line']}: "
+        f"`{mutant_dict['original_code']}` -> `{mutant_dict['mutated_code']}` ({mutant_dict['name']}).\n"
         f"Previous attempt:\n```python\n{prev_test}\n```\n"
         f"Sandbox observation:\n{observation}\n\n"
         "Write ONE valid standalone pytest function (`def test_...():`) that imports from "
@@ -380,6 +460,182 @@ def _free_llm_repair_attempt(
         return None
 
 
+# ---------------------------------------------------------------------------
+# LangGraph Nodes & Conditional Router
+# ---------------------------------------------------------------------------
+
+
+def planner_node(state: AgentState) -> dict[str, Any]:
+    """Node 1 (Planner): Inspect target function AST to mine branch constants & parameter types."""
+    fn_short = state["fn_short"]
+    ctx = (
+        extract_function_context(state["source_code"], fn_short)
+        if fn_short.isidentifier()
+        else {"found": False, "params": [], "param_types": {}, "constants": [], "source_segment": ""}
+    )
+    return {"fn_ctx": ctx, "iteration": 0, "total_probes": 0, "trace": []}
+
+
+def generator_node(state: AgentState) -> dict[str, Any]:
+    """Node 2 (Generator / Reflector): Synthesize or repair a pytest kill-test for this iteration."""
+    it = state["iteration"] + 1
+    current_test = state["current_test"]
+    best_test = state["best_test"]
+    total_probes = state["total_probes"]
+    mutant_dict = state["mutant"]
+
+    if it == 1:
+        if "assert len(" in current_test or "assert result is not None" in current_test:
+            synth, n_probes = _differential_probe_search(
+                state["source_code"],
+                mutant_dict,
+                state["fn_ctx"],
+                state["mod_name"],
+                state["fn_short"],
+                deep_mode=False,
+            )
+            total_probes += n_probes
+            strategy = "ast-branch-constant-miner"
+            if synth:
+                current_test = synth
+                best_test = synth
+        else:
+            strategy = "initial-oracle-verify"
+    elif it == 2:
+        strategy = "deep-differential-explorer"
+        synth, n_probes = _differential_probe_search(
+            state["source_code"],
+            mutant_dict,
+            state["fn_ctx"],
+            state["mod_name"],
+            state["fn_short"],
+            deep_mode=True,
+        )
+        total_probes += n_probes
+        if synth:
+            current_test = synth
+            best_test = synth
+    else:
+        provider = state["provider"]
+        strategy = (
+            f"free-llm-reflection ({provider})"
+            if provider in ("gemini", "ollama")
+            else "edge-state-reflection"
+        )
+        repaired = _free_llm_repair_attempt(
+            provider=provider,
+            model=state["model_name"],
+            rel_file=mutant_dict["file"],
+            fn_source=state["fn_ctx"].get("source_segment", state["source_code"][:2000]),
+            mutant_dict=mutant_dict,
+            prev_test=current_test,
+            observation=state["observation"],
+        )
+        if repaired:
+            current_test = repaired
+            best_test = repaired
+
+    return {
+        "iteration": it,
+        "strategy": strategy,
+        "current_test": current_test,
+        "best_test": best_test,
+        "total_probes": total_probes,
+    }
+
+
+def verifier_node(state: AgentState) -> dict[str, Any]:
+    """Node 3 (Sandbox Verifier): Execute candidate test against clean & mutated code."""
+    status, obs = _sandbox_verify_with_observation(
+        Path(state["abs_target"]),
+        Path(state["abs_tests"]),
+        state["mutant"],
+        state["current_test"],
+    )
+    step = {
+        "iteration": state["iteration"],
+        "strategy": state["strategy"],
+        "observation": obs,
+        "outcome": status,
+    }
+    trace = list(state["trace"]) + [step]
+    verified = status == "KILLED"
+    note = (
+        f"Verified kill in iteration {state['iteration']} via {state['strategy']}."
+        if verified
+        else state["note"]
+    )
+    return {
+        "verify_status": status,
+        "observation": obs,
+        "trace": trace,
+        "verified": verified,
+        "note": note,
+    }
+
+
+def equivalence_node(state: AgentState) -> dict[str, Any]:
+    """Node 4 (Equivalence Classifier): Flag mutants that behave identically across deep probes."""
+    total_probes = state["total_probes"]
+    trace = list(state["trace"])
+    likely_eq = total_probes >= 200 and all(
+        step["outcome"] in ("SURVIVED_BOTH", "CLEAN_FAIL") for step in trace
+    )
+    if likely_eq:
+        trace.append(
+            {
+                "iteration": state["iteration"],
+                "strategy": "equivalence-classifier",
+                "observation": f"Outputs identical across {total_probes} AST-guided domain probes.",
+                "outcome": "LIKELY_EQUIVALENT",
+            }
+        )
+        note = f"Likely equivalent or unreachable branch ({total_probes} probes identical)."
+    else:
+        note = f"Unverified after {state['iteration']} LangGraph agent iterations."
+    return {
+        "likely_equivalent": likely_eq,
+        "trace": trace,
+        "note": note,
+    }
+
+
+def route_after_verify(state: AgentState) -> str:
+    """Conditional edge: stop when KILLED, retry Generator if budget remains, else classify."""
+    if state["verify_status"] == "KILLED":
+        return END
+    if state["iteration"] < state["max_iters"]:
+        return "generator"
+    return "equivalence_classifier"
+
+
+def build_kill_agent_graph():
+    """Compile the LangGraph StateGraph for FaultForge's self-healing agent."""
+    graph = StateGraph(AgentState)
+    graph.add_node("planner", planner_node)
+    graph.add_node("generator", generator_node)
+    graph.add_node("verifier", verifier_node)
+    graph.add_node("equivalence_classifier", equivalence_node)
+
+    graph.add_edge(START, "planner")
+    graph.add_edge("planner", "generator")
+    graph.add_edge("generator", "verifier")
+    graph.add_conditional_edges(
+        "verifier",
+        route_after_verify,
+        {
+            END: END,
+            "generator": "generator",
+            "equivalence_classifier": "equivalence_classifier",
+        },
+    )
+    graph.add_edge("equivalence_classifier", END)
+    return graph.compile()
+
+
+_COMPILED_AGENT_GRAPH = build_kill_agent_graph()
+
+
 def resolve_mutant_agentically(
     abs_target: Path,
     abs_tests: Path,
@@ -390,92 +646,51 @@ def resolve_mutant_agentically(
     model_name: str = "faultforge-agent-heuristic-v1",
     max_iters: int = 3,
 ) -> AgenticResolution:
-    """Run a bounded Observe -> Reflect -> Refine agentic loop for a surviving mutant."""
-    trace: list[AgentTraceStep] = []
-    fn_short = mutant.function.split(".")[-1]
-    mod_name = _module_import_name(mutant.file)
-    fn_ctx = extract_function_context(source_code, fn_short) if fn_short.isidentifier() else {"found": False, "params": [], "param_types": {}, "constants": []}
+    """Invoke the compiled LangGraph StateGraph to resolve a surviving mutant."""
+    initial_state: AgentState = {
+        "abs_target": str(abs_target),
+        "abs_tests": str(abs_tests),
+        "source_code": source_code,
+        "mutant": mutant.to_dict(),
+        "fn_short": mutant.function.split(".")[-1],
+        "mod_name": _module_import_name(mutant.file),
+        "provider": provider,
+        "model_name": model_name,
+        "max_iters": max(1, max_iters),
+        "iteration": 0,
+        "fn_ctx": {},
+        "current_test": initial_test_code,
+        "best_test": initial_test_code,
+        "strategy": "",
+        "verify_status": "",
+        "observation": "",
+        "total_probes": 0,
+        "trace": [],
+        "verified": False,
+        "likely_equivalent": False,
+        "note": "",
+    }
 
-    current_test = initial_test_code
-    best_test = initial_test_code
-    total_probes = 0
-
-    for it in range(1, max_iters + 1):
-        # Iteration 1: verify initial test OR synthesize AST-mined probe first if initial is weak placeholder
-        if it == 1:
-            if "assert len(" in current_test or "assert result is not None" in current_test:
-                synth, n_probes = _differential_probe_search(
-                    source_code, mutant, fn_ctx, mod_name, fn_short, deep_mode=False
-                )
-                total_probes += n_probes
-                strategy = "ast-branch-constant-miner"
-                if synth:
-                    current_test = synth
-                    best_test = synth
-            else:
-                strategy = "initial-oracle-verify"
-        elif it == 2:
-            strategy = "deep-differential-explorer"
-            synth, n_probes = _differential_probe_search(
-                source_code, mutant, fn_ctx, mod_name, fn_short, deep_mode=True
-            )
-            total_probes += n_probes
-            if synth:
-                current_test = synth
-                best_test = synth
-        else:
-            strategy = f"free-llm-reflection ({provider})" if provider in ("gemini", "ollama") else "edge-state-reflection"
-            last_obs = trace[-1].observation if trace else ""
-            repaired = _free_llm_repair_attempt(
-                provider=provider,
-                model=model_name,
-                rel_file=mutant.file,
-                fn_source=fn_ctx.get("source_segment", source_code[:2000]),
-                mutant=mutant,
-                prev_test=current_test,
-                observation=last_obs,
-            )
-            if repaired:
-                current_test = repaired
-                best_test = repaired
-
-        status, obs = _sandbox_verify_with_observation(abs_target, abs_tests, mutant, current_test)
-        trace.append(AgentTraceStep(iteration=it, strategy=strategy, observation=obs, outcome=status))
-
-        if status == "KILLED":
-            return AgenticResolution(
-                mutant_id=mutant.id,
-                verified=True,
-                likely_equivalent=False,
-                iterations_used=it,
-                self_healed=(it > 1),
-                final_test_code=current_test,
-                note=f"Verified kill in iteration {it} via {strategy}.",
-                trace=trace,
-            )
-
-    # Exhausted budget: check if mutant behaved identically across deep probes (likely equivalent / unreachable)
-    likely_eq = total_probes >= 200 and all(step.outcome in ("SURVIVED_BOTH", "CLEAN_FAIL") for step in trace)
-    if likely_eq:
-        trace.append(
-            AgentTraceStep(
-                iteration=max_iters,
-                strategy="equivalence-classifier",
-                observation=f"Outputs identical across {total_probes} AST-guided domain probes.",
-                outcome="LIKELY_EQUIVALENT",
-            )
+    final_state = _COMPILED_AGENT_GRAPH.invoke(initial_state)
+    steps = [
+        AgentTraceStep(
+            iteration=int(s["iteration"]),
+            strategy=str(s["strategy"]),
+            observation=str(s["observation"]),
+            outcome=str(s["outcome"]),
         )
+        for s in final_state["trace"]
+    ]
+    iters_used = int(final_state["iteration"])
+    verified = bool(final_state["verified"])
+
     return AgenticResolution(
         mutant_id=mutant.id,
-        verified=False,
-        likely_equivalent=likely_eq,
-        iterations_used=max_iters,
-        self_healed=False,
-        final_test_code=best_test,
-        note=(
-            f"Likely equivalent or unreachable branch ({total_probes} probes identical)."
-            if likely_eq
-            else f"Unverified after {max_iters} agent iterations."
-        ),
-        trace=trace,
+        verified=verified,
+        likely_equivalent=bool(final_state["likely_equivalent"]),
+        iterations_used=iters_used,
+        self_healed=(verified and iters_used > 1),
+        final_test_code=str(final_state["best_test"]),
+        note=str(final_state["note"]),
+        trace=steps,
     )

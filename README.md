@@ -42,14 +42,16 @@ Measured locally with `python -m src.cli --benchmark --workers 4`:
    - **Coverage-Guided Pruning:** Uses lightweight `sys.settrace` + `dis.findlinestarts` bytecode line tables to compute Line Coverage % and skip running `pytest` on uncovered lines (`NO_COVERAGE`).
    - **Multi-File / Directory Support:** Accepts single `.py` files or package directories.
 
-3. **100%-Free Agentic AI Pitfall & Kill-Test Loop (`src/ai/pitfall_generator.py`, `src/ai/agentic_loop.py`)**
-   - **Zero-Cost Pluggable Backends:** Defaults strictly to free layers: offline **AST + Differential Execution Agent** (`faultforge-agent-heuristic-v1`), optional **Google Gemini Free Tier** (`GEMINI_API_KEY`), or local **Ollama** (`OLLAMA_HOST` with `qwen2.5-coder:7b`).
-   - **Multi-Step Agentic Loop (`--ai-mode agentic`):** Runs Plan → AST Branch-Constant Mining → Differential Probe Search → Isolated Sandbox Verification → Traceback Reflection/Equivalence Classification across up to `--agent-max-iters` turns.
+3. **LangGraph Agentic AI & Tool-Use Loop (`src/ai/agentic_loop.py`, `src/ai/pitfall_generator.py`)**
+   - **Real `langgraph.graph.StateGraph` + LangChain `@tool`:** Runs `planner` → `generator` → `verifier` → conditional router (`KILLED` → `END`, retry → `generator`, max retries → `equivalence_classifier` → `END`).
+   - **Zero-Cost Pluggable Backends:** Defaults strictly to free layers: offline **LangGraph AST + Differential Agent** (`faultforge-agent-heuristic-v1`), optional **Google Gemini Free Tier** (`GEMINI_API_KEY`), or local **Ollama** (`OLLAMA_HOST` with `qwen2.5-coder:7b`).
    - **Semantic Pitfall Discovery:** Detects mutable default arguments, unguarded division-by-zero, bare/swallowed exceptions, `is` literal identity bugs, and exact float equality traps.
 
-4. **Interactive HTML, JSON & CI Quality Gates (`src/reporters/`)**
+4. **FastAPI Web UI, HTML Dashboard & CI Gates (`src/api.py`, `src/reporters/`)**
+   - **Live FastAPI Studio (`python -m src.cli --ui`):** Paste Python code & tests in the browser (`http://127.0.0.1:8000`) and run LangGraph mutation + pitfall analysis via `POST /api/analyze`.
    - XSS-safe HTML dashboard (`mutation_report.html`) with Coverage-vs-Mutation cards, category kill-rate bars, status filters, inline code diffs, and AI pitfall cards.
    - Structured JSON telemetry (`mutation_report.json`) and `--min-score` CI exit gate (`.github/workflows/faultforge.yml`).
+   - See [INTERVIEW_GUIDE.md](INTERVIEW_GUIDE.md) for a plain-English walkthrough mapped to GenAI / LangGraph / FastAPI concepts.
 
 ---
 
@@ -67,6 +69,11 @@ pip install -r requirements.txt
 ---
 
 ## 💻 Usage
+
+### 0. Launch the FastAPI Web UI Studio
+```bash
+python -m src.cli --ui --port 8000
+```
 
 ### 1. Run Mutation Analysis + AI Pitfall Automation
 ```bash
