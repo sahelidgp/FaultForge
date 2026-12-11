@@ -4,6 +4,7 @@ import ast
 import dis
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -176,16 +177,47 @@ def _build_env(extra_paths: list[Path]) -> dict[str, str]:
     return env
 
 
-def run_tests(
+@dataclass(frozen=True)
+class PytestRunOutcome:
+    """Structured outcome from running pytest in an isolated temporary workspace."""
+
+    passed: bool
+    timed_out: bool
+    returncode: int | None
+    failure_kind: str  # NONE | ASSERTION_FAILURE | RUNTIME_EXCEPTION | IMPORT_ERROR | SYNTAX_ERROR | COLLECTION_ERROR | NO_TESTS | TIMEOUT | INTERNAL_ERROR
+    output: str
+
+
+def classify_pytest_failure(returncode: int | None, timed_out: bool, output: str) -> str:
+    """Classify a pytest outcome so collection/import/syntax/timeout errors are never confused with assertion kills."""
+    if timed_out:
+        return "TIMEOUT"
+    if returncode == 0:
+        return "NONE"
+    if returncode == 5:
+        return "NO_TESTS"
+    if "SyntaxError" in output or "IndentationError" in output:
+        return "SYNTAX_ERROR"
+    if "ModuleNotFoundError" in output or "ImportError" in output:
+        return "IMPORT_ERROR"
+    if returncode == 2 or "ERROR collecting" in output or "Interrupted:" in output:
+        return "COLLECTION_ERROR"
+    if returncode in (3, 4) or "INTERNALERROR" in output:
+        return "INTERNAL_ERROR"
+    if returncode == 1:
+        if "AssertionError" in output or re.search(r"\bassert\b", output):
+            return "ASSERTION_FAILURE"
+        return "RUNTIME_EXCEPTION"
+    return "INTERNAL_ERROR"
+
+
+def run_tests_detailed(
     test_path: str | Path,
     timeout: float = 15.0,
     cwd: str | Path | None = None,
     extra_pythonpath: list[Path] | None = None,
-) -> tuple[bool, bool, str]:
-    """Execute pytest on test_path with timeout and bytecode disabled.
-
-    Returns (passed, timed_out, output_snippet).
-    """
+) -> PytestRunOutcome:
+    """Execute pytest with timeout and return classified failure metadata."""
     cmd = [sys.executable, "-B", "-m", "pytest", str(test_path), "--tb=short", "-q", "--no-header"]
     env = _build_env(extra_pythonpath or [])
     try:
@@ -197,10 +229,43 @@ def run_tests(
             text=True,
             timeout=timeout,
         )
-        output = (result.stdout or "") + ("\n" + result.stderr if result.stderr else "")
-        return (result.returncode == 0, False, output.strip()[-600:])
+        output = ((result.stdout or "") + ("\n" + result.stderr if result.stderr else "")).strip()
+        kind = classify_pytest_failure(result.returncode, False, output)
+        return PytestRunOutcome(
+            passed=(result.returncode == 0),
+            timed_out=False,
+            returncode=result.returncode,
+            failure_kind=kind,
+            output=output[-1000:],
+        )
     except subprocess.TimeoutExpired:
-        return (False, True, f"Test execution timed out after {timeout:.1f}s (possible infinite loop).")
+        msg = f"Test execution timed out after {timeout:.1f}s (possible infinite loop)."
+        return PytestRunOutcome(
+            passed=False,
+            timed_out=True,
+            returncode=None,
+            failure_kind="TIMEOUT",
+            output=msg,
+        )
+
+
+def run_tests(
+    test_path: str | Path,
+    timeout: float = 15.0,
+    cwd: str | Path | None = None,
+    extra_pythonpath: list[Path] | None = None,
+) -> tuple[bool, bool, str]:
+    """Execute pytest on test_path with timeout and bytecode disabled.
+
+    Returns (passed, timed_out, output_snippet).
+    """
+    outcome = run_tests_detailed(
+        test_path=test_path,
+        timeout=timeout,
+        cwd=cwd,
+        extra_pythonpath=extra_pythonpath,
+    )
+    return (outcome.passed, outcome.timed_out, outcome.output[-600:])
 
 
 def run_baseline_with_coverage(
@@ -448,17 +513,26 @@ def execute_mutation_suite(
             try:
                 mutated_src, _ = apply_mutation(orig_src, mtarget.index)
                 ws_target_file.write_text(mutated_src, encoding="utf-8")
-                passed, timed_out, out = run_tests(
+                outcome = run_tests_detailed(
                     ws_tests,
                     timeout=effective_timeout,
                     cwd=ws,
                     extra_pythonpath=ws_extra,
                 )
                 elapsed_ms = (time.perf_counter() - t0) * 1000.0
-                if timed_out:
+                if outcome.timed_out:
                     status = "TIMEOUT"
                     reason = "Mutant caused infinite loop or hang; caught by execution timeout."
-                elif not passed:
+                elif outcome.failure_kind in (
+                    "COLLECTION_ERROR",
+                    "IMPORT_ERROR",
+                    "SYNTAX_ERROR",
+                    "NO_TESTS",
+                    "INTERNAL_ERROR",
+                ):
+                    status = "ERROR"
+                    reason = f"Invalid test failure ({outcome.failure_kind}): {outcome.output[-240:]}"
+                elif not outcome.passed:
                     status = "KILLED"
                     reason = ""
                 else:
@@ -478,7 +552,7 @@ def execute_mutation_suite(
                     duration_ms=elapsed_ms,
                     pitfall_hint=mtarget.pitfall_hint,
                     reason=reason,
-                    failure_summary=out if status == "KILLED" else "",
+                    failure_summary=outcome.output[-600:] if status == "KILLED" else "",
                 )
             except Exception as exc:
                 elapsed_ms = (time.perf_counter() - t0) * 1000.0

@@ -39,14 +39,14 @@ This guide explains **every single part of FaultForge** using the exact concepts
 1. **Q: Why use LangGraph instead of a single LLM call?**
    > *"Single-shot LLM test generation often fails on clean code or misses edge-case thresholds. With LangGraph's `StateGraph` and conditional routing, the `verifier` node executes `pytest` in a sandbox and feeds the exact observation back to `generator` to self-heal across iterations—lifting our pricing benchmark from 50.0% to 84.6% (100% effective score excluding equivalent mutants)."*
 
-2. **Q: How do you prevent AI hallucinations in generated tests?**
-   > *"Every AI-generated test must pass a two-gate sandbox check: it must **PASS** on the original code and **FAIL** on the mutated code. If it fails both gates, it's never counted as a verified kill."*
+2. **Q: How do you prevent AI hallucinations or false-positive kills in generated tests?**
+   > *"Every AI-generated test runs in an isolated temporary workspace and must **PASS** on the original code and **FAIL** on the mutated code. Furthermore, `classify_pytest_failure` inspects the pytest exit code and output—rejecting `IMPORT_ERROR`, `SYNTAX_ERROR`, `COLLECTION_ERROR`, `TIMEOUT`, and unrelated `NameError` crashes so only real assertion or target-fault failures count as verified kills."*
 
-3. **Q: What if the user has no paid OpenAI/cloud API credits?**
-   > *"FaultForge is 100% free by default. Its `auto` provider uses our offline LangGraph AST/differential agent with zero API keys, and optionally supports Google AI Studio's free tier (`GEMINI_API_KEY`) or local Ollama (`qwen2.5-coder:7b`)."*
+3. **Q: Is your temporary workspace a security sandbox for untrusted code?**
+   > *"No—and that distinction is important. Our temporary workspaces and child subprocesses prevent workspace corruption, `.pyc` cache collisions, and main-process side effects, which is right for a developer's own repo. Executing untrusted third-party code would require OS-level containers like Docker or gVisor."*
 
-4. **Q: What happens if a mutation creates an infinite loop?**
-   > *"Each sandbox subprocess runs with a configurable timeout (`--timeout`) and is classified as `TIMEOUT` (caught), so worker threads never hang."*
+4. **Q: Why does your mutation score include timeouts, and what is an `equivalent mutant`?**
+   > *"Our formula is `(Killed + TimedOut) / TotalMutants × 100` because a mutant causing an infinite loop is caught by the test runner's timeout. For equivalent mutants—changes that never alter program behavior—proving equivalence mathematically is undecidable in general (Rice's theorem), so LangGraph uses finite AST-guided differential probes and honestly labels survivors as `LIKELY_EQUIVALENT` rather than claiming proof."*
 
-5. **Q: What is an `equivalent mutant`?**
-   > *"A syntax change that never alters program behavior (for example, an unreachable threshold branch). After exhausting targeted probes, LangGraph routes it to `equivalence_classifier` and tags it `LIKELY_EQUIVALENT` instead of reporting noisy false alarms."*
+5. **Q: What if the user has no paid OpenAI/cloud API credits?**
+   > *"FaultForge is 100% free by default. Its `auto` provider runs our offline LangGraph agent (`ast_context_tool`, subprocess `differential_probe_tool`, `sandbox_verify_tool`) with zero API keys, and optionally supports Google AI Studio's free tier (`GEMINI_API_KEY`) or local Ollama (`qwen2.5-coder:7b`)."*

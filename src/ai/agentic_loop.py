@@ -5,6 +5,8 @@ import itertools
 import json
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import urllib.error
 from dataclasses import dataclass, field
@@ -20,7 +22,7 @@ from src.core.engine import (
     _collect_extra_pythonpaths,
     _compute_common_root,
     _copy_project_to_sandbox,
-    run_tests,
+    run_tests_detailed,
 )
 
 
@@ -31,7 +33,7 @@ class AgentTraceStep:
     iteration: int
     strategy: str
     observation: str
-    outcome: str  # KILLED | CLEAN_FAIL | SURVIVED_BOTH | LIKELY_EQUIVALENT
+    outcome: str  # KILLED | CLEAN_FAIL | SURVIVED_BOTH | MUTANT_TIMEOUT | INVALID_FAILURE | LIKELY_EQUIVALENT
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -54,6 +56,7 @@ class AgenticResolution:
     final_test_code: str
     note: str
     trace: list[AgentTraceStep] = field(default_factory=list)
+    tools_invoked: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -64,12 +67,13 @@ class AgenticResolution:
             "self_healed": self.self_healed,
             "final_test_code": self.final_test_code,
             "note": self.note,
+            "tools_invoked": self.tools_invoked,
             "trace": [t.to_dict() for t in self.trace],
         }
 
 
 class AgentState(TypedDict):
-    """Shared LangGraph state passed between Planner, Generator, Verifier, and Reflector nodes."""
+    """Shared LangGraph state passed between Planner, Generator, Verifier, and Equivalence nodes."""
 
     abs_target: str
     abs_tests: str
@@ -89,6 +93,7 @@ class AgentState(TypedDict):
     observation: str
     total_probes: int
     trace: list[dict[str, Any]]
+    tools_invoked: list[str]
     verified: bool
     likely_equivalent: bool
     note: str
@@ -238,7 +243,7 @@ def _differential_probe_search(
     fn_name: str,
     deep_mode: bool = False,
 ) -> tuple[str | None, int]:
-    """Run in-memory differential checks to find inputs where original != mutated."""
+    """Run differential probing inside a short-lived child Python process with timeout."""
     params = fn_ctx.get("params", [])
     if not params or len(params) > 4:
         return (None, 0)
@@ -258,19 +263,6 @@ def _differential_probe_search(
         return (None, 0)
 
     mutated_source, _ = apply_mutation(source_code, local_target.index)
-    orig_ns: dict[str, Any] = {}
-    mut_ns: dict[str, Any] = {}
-    try:
-        exec(compile(source_code, "<orig>", "exec"), orig_ns)
-        exec(compile(mutated_source, "<mut>", "exec"), mut_ns)
-    except Exception:
-        return (None, 0)
-
-    orig_fn = orig_ns.get(fn_name)
-    mut_fn = mut_ns.get(fn_name)
-    if not callable(orig_fn) or not callable(mut_fn):
-        return (None, 0)
-
     boundary_val = _extract_boundary_value(mutant_dict["original_code"])
     per_param_lists = [
         _candidate_values_for_param(
@@ -282,39 +274,87 @@ def _differential_probe_search(
         )
         for p in params
     ]
-
     max_probes = 1200 if deep_mode else 400
-    probes_run = 0
-    for args in itertools.islice(itertools.product(*per_param_lists), max_probes):
-        probes_run += 1
-        call_orig_args = [list(a) if isinstance(a, list) else a for a in args]
-        call_mut_args = [list(a) if isinstance(a, list) else a for a in args]
-        try:
-            expected = orig_fn(*call_orig_args)
-        except Exception:
-            continue
-        try:
-            actual = mut_fn(*call_mut_args)
-            differs = actual != expected
-        except Exception:
-            differs = True
 
-        if differs and isinstance(expected, (int, float, bool, str, type(None), list, dict, tuple)):
-            args_str = ", ".join(repr(a) for a in args)
-            assertion = (
-                f"assert {fn_name}({args_str}) is {expected!r}"
-                if isinstance(expected, (bool, type(None)))
-                else f"assert {fn_name}({args_str}) == {expected!r}"
-            )
-            code = (
-                f"def test_agent_kill_mutant_{mutant_dict['id']}_{fn_name}():\n"
-                f"    from {mod_name} import {fn_name}\n"
-                f"    # Agent-verified oracle for `{mutant_dict['original_code']}` -> `{mutant_dict['mutated_code']}`\n"
-                f"    {assertion}\n"
-            )
-            return (code, probes_run)
+    probe_runner = """
+import itertools, json, sys
 
-    return (None, probes_run)
+payload = json.loads(sys.stdin.read())
+orig_ns, mut_ns = {}, {}
+exec(compile(payload["orig_src"], "<orig>", "exec"), orig_ns)
+exec(compile(payload["mut_src"], "<mut>", "exec"), mut_ns)
+orig_fn = orig_ns.get(payload["fn_name"])
+mut_fn = mut_ns.get(payload["fn_name"])
+if not callable(orig_fn) or not callable(mut_fn):
+    print(json.dumps({"found": False, "probes": 0}))
+    sys.exit(0)
+
+probes = 0
+for args in itertools.islice(itertools.product(*payload["param_lists"]), payload["max_probes"]):
+    probes += 1
+    co = [list(a) if isinstance(a, list) else a for a in args]
+    cm = [list(a) if isinstance(a, list) else a for a in args]
+    try:
+        expected = orig_fn(*co)
+    except Exception:
+        continue
+    try:
+        actual = mut_fn(*cm)
+        differs = actual != expected
+    except Exception:
+        differs = True
+    if differs and isinstance(expected, (int, float, bool, str, type(None), list, dict, tuple)):
+        print(json.dumps({"found": True, "args": list(args), "expected": expected, "probes": probes}))
+        sys.exit(0)
+
+print(json.dumps({"found": False, "probes": probes}))
+""".strip()
+
+    env = os.environ.copy()
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    stdin_data = json.dumps(
+        {
+            "orig_src": source_code,
+            "mut_src": mutated_source,
+            "fn_name": fn_name,
+            "param_lists": per_param_lists,
+            "max_probes": max_probes,
+        }
+    )
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-B", "-c", probe_runner],
+            input=stdin_data,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+        )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return (None, 0)
+        res = json.loads(proc.stdout.strip().splitlines()[-1])
+    except (subprocess.TimeoutExpired, json.JSONDecodeError, OSError):
+        return (None, 0)
+
+    probes_run = int(res.get("probes", 0))
+    if not res.get("found"):
+        return (None, probes_run)
+
+    args = res["args"]
+    expected = res["expected"]
+    args_str = ", ".join(repr(a) for a in args)
+    assertion = (
+        f"assert {fn_name}({args_str}) is {expected!r}"
+        if isinstance(expected, (bool, type(None)))
+        else f"assert {fn_name}({args_str}) == {expected!r}"
+    )
+    code = (
+        f"def test_agent_kill_mutant_{mutant_dict['id']}_{fn_name}():\n"
+        f"    from {mod_name} import {fn_name}\n"
+        f"    # Agent-verified oracle for `{mutant_dict['original_code']}` -> `{mutant_dict['mutated_code']}`\n"
+        f"    {assertion}\n"
+    )
+    return (code, probes_run)
 
 
 def _sandbox_verify_with_observation(
@@ -323,7 +363,7 @@ def _sandbox_verify_with_observation(
     mutant_dict: dict[str, Any],
     test_code: str,
 ) -> tuple[str, str]:
-    """Execute test_code inside an isolated sandbox against clean & mutated code."""
+    """Run test_code in an isolated temporary workspace and strictly validate the failure cause."""
     try:
         ast.parse(test_code)
     except SyntaxError as exc:
@@ -331,23 +371,25 @@ def _sandbox_verify_with_observation(
 
     common_root = _compute_common_root(abs_target, abs_tests)
     with tempfile.TemporaryDirectory(prefix="faultforge_agent_") as tmp:
-        ws = Path(tmp) / "sandbox"
+        ws = Path(tmp) / "workspace"
         _copy_project_to_sandbox(common_root, ws)
 
         ws_target = ws / Path(mutant_dict["file"])
         if not ws_target.exists() and abs_target.is_file():
             ws_target = ws / abs_target.relative_to(common_root)
         if not ws_target.exists():
-            return ("CLEAN_FAIL", f"Target file not found in sandbox: {mutant_dict['file']}")
+            return ("CLEAN_FAIL", f"Target file not found in temporary workspace: {mutant_dict['file']}")
 
         ws_ai_test = ws / "test_agent_candidate.py"
         ws_ai_test.write_text(test_code, encoding="utf-8")
         extra_paths = _collect_extra_pythonpaths(ws, [ws_target], ws_ai_test)
 
-        clean_ok, clean_to, clean_out = run_tests(ws_ai_test, timeout=8.0, cwd=ws, extra_pythonpath=extra_paths)
-        if not clean_ok or clean_to:
-            return ("CLEAN_FAIL", clean_out[-350:])
+        # 1. Must PASS cleanly on unmutated code
+        clean_res = run_tests_detailed(ws_ai_test, timeout=8.0, cwd=ws, extra_pythonpath=extra_paths)
+        if not clean_res.passed or clean_res.timed_out:
+            return ("CLEAN_FAIL", f"[{clean_res.failure_kind}] {clean_res.output[-350:]}")
 
+        # 2. Inject ONLY the intended mutant into temporary workspace copy
         orig_src = ws_target.read_text(encoding="utf-8")
         targets = discover_mutations(orig_src)
         local_target = next(
@@ -361,18 +403,45 @@ def _sandbox_verify_with_observation(
             None,
         )
         if local_target is None:
-            return ("CLEAN_FAIL", "Could not relocate target mutant inside sandbox file.")
+            return ("CLEAN_FAIL", "Could not relocate target mutant inside temporary workspace file.")
 
         mutated_src, _ = apply_mutation(orig_src, local_target.index)
         ws_target.write_text(mutated_src, encoding="utf-8")
-        mut_ok, mut_to, mut_out = run_tests(ws_ai_test, timeout=8.0, cwd=ws, extra_pythonpath=extra_paths)
-        if not mut_ok or mut_to:
-            return ("KILLED", "Test passed on clean code and killed mutant in sandbox.")
-        return ("SURVIVED_BOTH", f"Test passed on both clean and mutated code.\n{mut_out[-200:]}")
+        mut_res = run_tests_detailed(ws_ai_test, timeout=8.0, cwd=ws, extra_pythonpath=extra_paths)
+
+        if mut_res.passed:
+            return ("SURVIVED_BOTH", f"Test passed on both clean and mutated code.\n{mut_res.output[-200:]}")
+        if mut_res.timed_out:
+            return ("MUTANT_TIMEOUT", "Mutant timed out; not counted as a verified assertion kill.")
+        if mut_res.failure_kind in ("COLLECTION_ERROR", "IMPORT_ERROR", "SYNTAX_ERROR", "NO_TESTS", "INTERNAL_ERROR"):
+            return (
+                "INVALID_FAILURE",
+                f"Rejected false-positive failure ({mut_res.failure_kind}): {mut_res.output[-250:]}",
+            )
+        if mut_res.failure_kind == "ASSERTION_FAILURE":
+            return (
+                "KILLED",
+                "Verified assertion kill: test passed on clean code and failed AssertionError on mutant.",
+            )
+        # Runtime exceptions are only accepted if raised inside the mutated target file (not NameError/unrelated setup bugs)
+        if (
+            mut_res.failure_kind == "RUNTIME_EXCEPTION"
+            and ws_target.name in mut_res.output
+            and "NameError" not in mut_res.output
+            and "AttributeError" not in mut_res.output
+        ):
+            return (
+                "KILLED",
+                f"Verified runtime fault kill inside {ws_target.name} after passing clean code.",
+            )
+        return (
+            "INVALID_FAILURE",
+            f"Unrelated failure ({mut_res.failure_kind}); not attributable to assertion/target fault: {mut_res.output[-250:]}",
+        )
 
 
 # ---------------------------------------------------------------------------
-# LangChain @tool definitions (directly inspectable & reusable by agents)
+# LangChain @tool definitions (actively invoked by LangGraph nodes via .invoke)
 # ---------------------------------------------------------------------------
 
 
@@ -392,7 +461,7 @@ def differential_probe_tool(
     fn_name: str,
     deep_mode: bool = False,
 ) -> str:
-    """Search mined branch inputs in-memory to find a distinguishing pytest assertion."""
+    """Run subprocess differential probes across mined branch inputs to find a kill assertion."""
     mutant_dict = json.loads(mutant_json)
     fn_ctx = json.loads(fn_ctx_json)
     code, probes = _differential_probe_search(source_code, mutant_dict, fn_ctx, mod_name, fn_name, deep_mode=deep_mode)
@@ -401,7 +470,7 @@ def differential_probe_tool(
 
 @tool
 def sandbox_verify_tool(abs_target: str, abs_tests: str, mutant_json: str, test_code: str) -> str:
-    """Run candidate pytest code in an isolated sandbox against clean and mutated code."""
+    """Run candidate pytest code in an isolated temporary workspace against clean and mutated code."""
     mutant_dict = json.loads(mutant_json)
     status, obs = _sandbox_verify_with_observation(Path(abs_target), Path(abs_tests), mutant_dict, test_code)
     return json.dumps({"status": status, "observation": obs})
@@ -416,7 +485,7 @@ def _free_llm_repair_attempt(
     prev_test: str,
     observation: str,
 ) -> str | None:
-    """Optional free-tier Gemini / local Ollama reflection step using sandbox traceback."""
+    """Optional free-tier Gemini / local Ollama reflection step using workspace observation."""
     if provider not in ("gemini", "ollama"):
         return None
     from src.ai.pitfall_generator import _http_post_json
@@ -429,9 +498,9 @@ def _free_llm_repair_attempt(
         f"Surviving mutant #{mutant_dict['id']} at line {mutant_dict['line']}: "
         f"`{mutant_dict['original_code']}` -> `{mutant_dict['mutated_code']}` ({mutant_dict['name']}).\n"
         f"Previous attempt:\n```python\n{prev_test}\n```\n"
-        f"Sandbox observation:\n{observation}\n\n"
+        f"Workspace observation:\n{observation}\n\n"
         "Write ONE valid standalone pytest function (`def test_...():`) that imports from "
-        f"`{mod_name}`, passes on the unmutated function, and FAILS on the mutated function. "
+        f"`{mod_name}`, passes on the unmutated function, and FAILS with an AssertionError on the mutated function. "
         "Return ONLY Python code with no markdown explanation."
     )
 
@@ -461,60 +530,73 @@ def _free_llm_repair_attempt(
 
 
 # ---------------------------------------------------------------------------
-# LangGraph Nodes & Conditional Router
+# LangGraph Nodes & Conditional Router (Invoking @tool objects directly)
 # ---------------------------------------------------------------------------
 
 
 def planner_node(state: AgentState) -> dict[str, Any]:
-    """Node 1 (Planner): Inspect target function AST to mine branch constants & parameter types."""
+    """Node 1 (Planner): Invoke ast_context_tool to inspect target function parameters & constants."""
     fn_short = state["fn_short"]
-    ctx = (
-        extract_function_context(state["source_code"], fn_short)
-        if fn_short.isidentifier()
-        else {"found": False, "params": [], "param_types": {}, "constants": [], "source_segment": ""}
-    )
-    return {"fn_ctx": ctx, "iteration": 0, "total_probes": 0, "trace": []}
+    tools_invoked = list(state.get("tools_invoked", []))
+    if fn_short.isidentifier():
+        raw_ctx = ast_context_tool.invoke(
+            {"source_code": state["source_code"], "function_name": fn_short}
+        )
+        ctx = json.loads(raw_ctx)
+        tools_invoked.append("ast_context_tool")
+    else:
+        ctx = {"found": False, "params": [], "param_types": {}, "constants": [], "source_segment": ""}
+    return {"fn_ctx": ctx, "iteration": 0, "total_probes": 0, "trace": [], "tools_invoked": tools_invoked}
 
 
 def generator_node(state: AgentState) -> dict[str, Any]:
-    """Node 2 (Generator / Reflector): Synthesize or repair a pytest kill-test for this iteration."""
+    """Node 2 (Generator / Reflector): Invoke differential_probe_tool or free LLM repair."""
     it = state["iteration"] + 1
     current_test = state["current_test"]
     best_test = state["best_test"]
     total_probes = state["total_probes"]
     mutant_dict = state["mutant"]
+    tools_invoked = list(state.get("tools_invoked", []))
 
     if it == 1:
         if "assert len(" in current_test or "assert result is not None" in current_test:
-            synth, n_probes = _differential_probe_search(
-                state["source_code"],
-                mutant_dict,
-                state["fn_ctx"],
-                state["mod_name"],
-                state["fn_short"],
-                deep_mode=False,
+            raw_probe = differential_probe_tool.invoke(
+                {
+                    "source_code": state["source_code"],
+                    "mutant_json": json.dumps(mutant_dict),
+                    "fn_ctx_json": json.dumps(state["fn_ctx"], default=str),
+                    "mod_name": state["mod_name"],
+                    "fn_name": state["fn_short"],
+                    "deep_mode": False,
+                }
             )
-            total_probes += n_probes
+            tools_invoked.append("differential_probe_tool")
+            probe_res = json.loads(raw_probe)
+            total_probes += int(probe_res.get("probes", 0))
             strategy = "ast-branch-constant-miner"
-            if synth:
-                current_test = synth
-                best_test = synth
+            if probe_res.get("code"):
+                current_test = probe_res["code"]
+                best_test = current_test
         else:
             strategy = "initial-oracle-verify"
     elif it == 2:
         strategy = "deep-differential-explorer"
-        synth, n_probes = _differential_probe_search(
-            state["source_code"],
-            mutant_dict,
-            state["fn_ctx"],
-            state["mod_name"],
-            state["fn_short"],
-            deep_mode=True,
+        raw_probe = differential_probe_tool.invoke(
+            {
+                "source_code": state["source_code"],
+                "mutant_json": json.dumps(mutant_dict),
+                "fn_ctx_json": json.dumps(state["fn_ctx"], default=str),
+                "mod_name": state["mod_name"],
+                "fn_name": state["fn_short"],
+                "deep_mode": True,
+            }
         )
-        total_probes += n_probes
-        if synth:
-            current_test = synth
-            best_test = synth
+        tools_invoked.append("differential_probe_tool")
+        probe_res = json.loads(raw_probe)
+        total_probes += int(probe_res.get("probes", 0))
+        if probe_res.get("code"):
+            current_test = probe_res["code"]
+            best_test = current_test
     else:
         provider = state["provider"]
         strategy = (
@@ -541,17 +623,26 @@ def generator_node(state: AgentState) -> dict[str, Any]:
         "current_test": current_test,
         "best_test": best_test,
         "total_probes": total_probes,
+        "tools_invoked": tools_invoked,
     }
 
 
 def verifier_node(state: AgentState) -> dict[str, Any]:
-    """Node 3 (Sandbox Verifier): Execute candidate test against clean & mutated code."""
-    status, obs = _sandbox_verify_with_observation(
-        Path(state["abs_target"]),
-        Path(state["abs_tests"]),
-        state["mutant"],
-        state["current_test"],
+    """Node 3 (Workspace Verifier): Invoke sandbox_verify_tool to verify assertion kill."""
+    tools_invoked = list(state.get("tools_invoked", []))
+    raw_verify = sandbox_verify_tool.invoke(
+        {
+            "abs_target": state["abs_target"],
+            "abs_tests": state["abs_tests"],
+            "mutant_json": json.dumps(state["mutant"]),
+            "test_code": state["current_test"],
+        }
     )
+    tools_invoked.append("sandbox_verify_tool")
+    verify_res = json.loads(raw_verify)
+    status = verify_res["status"]
+    obs = verify_res["observation"]
+
     step = {
         "iteration": state["iteration"],
         "strategy": state["strategy"],
@@ -569,28 +660,30 @@ def verifier_node(state: AgentState) -> dict[str, Any]:
         "verify_status": status,
         "observation": obs,
         "trace": trace,
+        "tools_invoked": tools_invoked,
         "verified": verified,
         "note": note,
     }
 
 
 def equivalence_node(state: AgentState) -> dict[str, Any]:
-    """Node 4 (Equivalence Classifier): Flag mutants that behave identically across deep probes."""
+    """Node 4 (Heuristic Equivalence Classifier): Tag mutants identical across finite domain probes."""
     total_probes = state["total_probes"]
     trace = list(state["trace"])
-    likely_eq = total_probes >= 200 and all(
-        step["outcome"] in ("SURVIVED_BOTH", "CLEAN_FAIL") for step in trace
+    ran_deep_explorer = any(step["strategy"] == "deep-differential-explorer" for step in trace)
+    likely_eq = (total_probes >= 200 or (ran_deep_explorer and total_probes > 0)) and all(
+        step["outcome"] in ("SURVIVED_BOTH", "CLEAN_FAIL", "INVALID_FAILURE") for step in trace
     )
     if likely_eq:
         trace.append(
             {
                 "iteration": state["iteration"],
-                "strategy": "equivalence-classifier",
-                "observation": f"Outputs identical across {total_probes} AST-guided domain probes.",
+                "strategy": "heuristic-equivalence-classifier",
+                "observation": f"Outputs matched across {total_probes} finite AST-guided probes (heuristic, not formal proof).",
                 "outcome": "LIKELY_EQUIVALENT",
             }
         )
-        note = f"Likely equivalent or unreachable branch ({total_probes} probes identical)."
+        note = f"Likely equivalent or unreachable branch ({total_probes} finite probes identical; heuristic)."
     else:
         note = f"Unverified after {state['iteration']} LangGraph agent iterations."
     return {
@@ -666,6 +759,7 @@ def resolve_mutant_agentically(
         "observation": "",
         "total_probes": 0,
         "trace": [],
+        "tools_invoked": [],
         "verified": False,
         "likely_equivalent": False,
         "note": "",
@@ -693,4 +787,5 @@ def resolve_mutant_agentically(
         final_test_code=str(final_state["best_test"]),
         note=str(final_state["note"]),
         trace=steps,
+        tools_invoked=list(final_state.get("tools_invoked", [])),
     )

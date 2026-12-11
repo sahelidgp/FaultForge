@@ -4,22 +4,17 @@ import ast
 import json
 import os
 import re
-import tempfile
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from src.core.ast_hacker import apply_mutation
 from src.core.engine import (
     MutantResult,
     MutationRunSummary,
-    _collect_extra_pythonpaths,
     _compute_common_root,
-    _copy_project_to_sandbox,
     collect_python_files,
-    run_tests,
 )
 
 
@@ -44,6 +39,7 @@ class GeneratedPitfall:
     agent_iterations: int = 1
     self_healed: bool = False
     agent_trace: list[dict[str, Any]] = field(default_factory=list)
+    tools_invoked: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -64,6 +60,7 @@ class GeneratedPitfall:
             "agent_iterations": self.agent_iterations,
             "self_healed": self.self_healed,
             "agent_trace": self.agent_trace,
+            "tools_invoked": self.tools_invoked,
         }
 
 
@@ -467,78 +464,22 @@ def _find_distinguishing_test(
     source_code: str,
     mutant: MutantResult,
 ) -> str | None:
-    """In-memory differential execution to synthesize an exact kill-test for pure functions."""
+    """Subprocess-isolated differential probe to synthesize an exact kill-test."""
     try:
-        from src.ai.agentic_loop import _candidate_values_for_param, extract_function_context
-        from src.core.ast_hacker import discover_mutations
+        from src.ai.agentic_loop import _differential_probe_search, extract_function_context
 
-        targets = discover_mutations(source_code)
-        local_target = next(
-            (
-                t
-                for t in targets
-                if t.line == mutant.line and t.name == mutant.name and t.original_code == mutant.original_code
-            ),
-            None,
-        )
-        if local_target is None:
-            return None
-        mutated_source, _ = apply_mutation(source_code, local_target.index)
-
-        orig_ns: dict[str, Any] = {}
-        mut_ns: dict[str, Any] = {}
-        exec(compile(source_code, "<orig>", "exec"), orig_ns)
-        exec(compile(mutated_source, "<mut>", "exec"), mut_ns)
-
-        orig_fn = orig_ns.get(fn_name)
-        mut_fn = mut_ns.get(fn_name)
-        if not callable(orig_fn) or not callable(mut_fn):
-            return None
-
-        boundary = _extract_boundary_value(mutant.original_code)
         fn_ctx = extract_function_context(source_code, fn_name)
-        per_param_lists = [
-            _candidate_values_for_param(
-                p,
-                fn_ctx["param_types"].get(p, ""),
-                fn_ctx["constants"],
-                boundary,
-                deep_mode=False,
-            )
-            for p in params
-        ]
-
-        import itertools
-
-        max_combos = 240
-        candidates = itertools.islice(itertools.product(*per_param_lists), max_combos)
-        for args in candidates:
-            try:
-                expected = orig_fn(*args)
-            except Exception:
-                continue
-            try:
-                actual = mut_fn(*args)
-                differs = actual != expected
-            except Exception:
-                differs = True
-
-            if differs and isinstance(expected, (int, float, bool, str, type(None), list, dict, tuple)):
-                args_str = ", ".join(repr(a) for a in args)
-                assertion = (
-                    f"assert {fn_name}({args_str}) is {expected!r}"
-                    if isinstance(expected, (bool, type(None)))
-                    else f"assert {fn_name}({args_str}) == {expected!r}"
-                )
-                return (
-                    f"def test_ai_kill_mutant_{mutant.id}_{fn_name}():\n"
-                    f"    from {mod_name} import {fn_name}\n"
-                    f"    # Auto-synthesized differential oracle for `{mutant.original_code}` -> `{mutant.mutated_code}`\n"
-                    f"    {assertion}\n"
-                )
+        code, _ = _differential_probe_search(
+            source_code=source_code,
+            mutant_dict=mutant.to_dict(),
+            fn_ctx=fn_ctx,
+            mod_name=mod_name,
+            fn_name=fn_name,
+            deep_mode=False,
+        )
+        return code
     except Exception:
         return None
-    return None
 
 
 def _verify_generated_test_kills_mutant(
@@ -547,61 +488,19 @@ def _verify_generated_test_kills_mutant(
     mutant: MutantResult,
     test_code: str,
 ) -> tuple[bool, str]:
-    """Verify in an isolated sandbox that generated test passes on clean code and fails on mutant."""
+    """Verify in an isolated temp workspace that test passes clean code and fails on the intended mutation."""
     if not _is_valid_python(test_code):
         return (False, "Generated test has invalid Python syntax.")
 
-    abs_target = target_path.resolve()
-    abs_tests = tests_path.resolve()
-    common_root = _compute_common_root(abs_target, abs_tests)
+    from src.ai.agentic_loop import _sandbox_verify_with_observation
 
-    with tempfile.TemporaryDirectory(prefix="faultforge_ai_verify_") as tmp:
-        ws = Path(tmp) / "verify"
-        _copy_project_to_sandbox(common_root, ws)
-
-        ws_target = ws / (abs_target.relative_to(common_root) if abs_target.is_file() else Path(mutant.file))
-        if abs_target.is_dir():
-            ws_target = ws / Path(mutant.file)
-            # If common_root is parent of target dir, adjust relative path
-            if not ws_target.exists():
-                candidate = ws / abs_target.relative_to(common_root) / mutant.file
-                if candidate.exists():
-                    ws_target = candidate
-
-        if not ws_target.exists():
-            return (False, f"Could not resolve sandbox target file for {mutant.file}")
-
-        ws_ai_test = ws / "test_ai_generated_pitfall.py"
-        ws_ai_test.write_text(test_code, encoding="utf-8")
-        extra_paths = _collect_extra_pythonpaths(ws, [ws_target], ws_ai_test)
-
-        # 1. Must PASS on clean code
-        clean_ok, clean_to, clean_out = run_tests(ws_ai_test, timeout=10.0, cwd=ws, extra_pythonpath=extra_paths)
-        if not clean_ok or clean_to:
-            return (False, f"Generated test failed on clean code: {clean_out[:180]}")
-
-        # 2. Must FAIL on mutated code
-        orig_src = ws_target.read_text(encoding="utf-8")
-        from src.core.ast_hacker import discover_mutations
-
-        targets = discover_mutations(orig_src)
-        local_target = next(
-            (
-                t
-                for t in targets
-                if t.line == mutant.line and t.name == mutant.name and t.original_code == mutant.original_code
-            ),
-            None,
-        )
-        if local_target is None:
-            return (False, "Could not relocate mutant target for verification.")
-
-        mutated_src, _ = apply_mutation(orig_src, local_target.index)
-        ws_target.write_text(mutated_src, encoding="utf-8")
-        mut_ok, mut_to, _ = run_tests(ws_ai_test, timeout=10.0, cwd=ws, extra_pythonpath=extra_paths)
-        if not mut_ok or mut_to:
-            return (True, "Verified: passes on clean code and kills surviving mutant.")
-        return (False, "Test passed on both clean and mutated code (did not kill mutant).")
+    status, note = _sandbox_verify_with_observation(
+        abs_target=target_path.resolve(),
+        abs_tests=tests_path.resolve(),
+        mutant_dict=mutant.to_dict(),
+        test_code=test_code,
+    )
+    return (status == "KILLED", note)
 
 
 def generate_pitfall_report(
@@ -699,6 +598,7 @@ def generate_pitfall_report(
         iters_used = 1
         self_healed = False
         trace_dicts: list[dict[str, Any]] = []
+        tools_invoked: list[str] = []
 
         if verify_tests and _is_valid_python(test_code):
             if mode == "agentic":
@@ -719,6 +619,7 @@ def generate_pitfall_report(
                 iters_used = res.iterations_used
                 self_healed = res.self_healed
                 trace_dicts = [t.to_dict() for t in res.trace]
+                tools_invoked = list(res.tools_invoked)
             else:
                 verified, note = _verify_generated_test_kills_mutant(abs_target, abs_tests, m, test_code)
 
@@ -742,6 +643,7 @@ def generate_pitfall_report(
                 agent_iterations=iters_used,
                 self_healed=self_healed,
                 agent_trace=trace_dicts,
+                tools_invoked=tools_invoked,
             )
         )
         next_id += 1
