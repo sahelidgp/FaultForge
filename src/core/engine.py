@@ -205,7 +205,18 @@ def classify_pytest_failure(returncode: int | None, timed_out: bool, output: str
     if returncode in (3, 4) or "INTERNALERROR" in output:
         return "INTERNAL_ERROR"
     if returncode == 1:
-        if "AssertionError" in output or re.search(r"\bassert\b", output):
+        has_non_assert_exc = bool(
+            re.search(
+                r"^\s*E\s+(?!AssertionError\b)[A-Za-z_][A-Za-z0-9_]*(?:Error|Exception)\b",
+                output,
+                re.MULTILINE,
+            )
+        )
+        has_assert_exc = bool(
+            re.search(r"\bAssertionError\b", output)
+            or re.search(r"^\s*E\s+assert\b", output, re.MULTILINE)
+        )
+        if has_assert_exc and not has_non_assert_exc:
             return "ASSERTION_FAILURE"
         return "RUNTIME_EXCEPTION"
     return "INTERNAL_ERROR"

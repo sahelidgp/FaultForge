@@ -227,6 +227,37 @@ def _candidate_values_for_param(
     return result[: (14 if deep_mode else 9)]
 
 
+def _encode_typed_value(val: Any) -> Any:
+    """Serialize Python values with explicit type tags so tuples/sets survive JSON round-trips."""
+    if isinstance(val, tuple):
+        return {"__t__": "tuple", "items": [_encode_typed_value(x) for x in val]}
+    if isinstance(val, list):
+        return {"__t__": "list", "items": [_encode_typed_value(x) for x in val]}
+    if isinstance(val, set):
+        return {"__t__": "set", "items": [_encode_typed_value(x) for x in sorted(val, key=repr)]}
+    if isinstance(val, dict):
+        return {"__t__": "dict", "items": [[_encode_typed_value(k), _encode_typed_value(v)] for k, v in val.items()]}
+    if val is None or isinstance(val, (bool, int, float, str)):
+        return {"__t__": "prim", "val": val}
+    raise TypeError(f"Unsupported value type for differential oracle: {type(val).__name__}")
+
+
+def _decode_typed_value(obj: Any) -> Any:
+    """Reconstruct exact Python values (including tuples and sets) from type-tagged JSON."""
+    if not isinstance(obj, dict) or "__t__" not in obj:
+        return obj
+    kind = obj["__t__"]
+    if kind == "tuple":
+        return tuple(_decode_typed_value(x) for x in obj["items"])
+    if kind == "list":
+        return [_decode_typed_value(x) for x in obj["items"]]
+    if kind == "set":
+        return {_decode_typed_value(x) for x in obj["items"]}
+    if kind == "dict":
+        return {_decode_typed_value(k): _decode_typed_value(v) for k, v in obj["items"]}
+    return obj.get("val")
+
+
 def _extract_boundary_value(expr: str) -> int | float | None:
     m = re.search(r"(-?\d+(?:\.\d+)?)", expr)
     if not m:
@@ -279,6 +310,33 @@ def _differential_probe_search(
     probe_runner = """
 import itertools, json, sys
 
+def encode_typed(val):
+    if isinstance(val, tuple):
+        return {"__t__": "tuple", "items": [encode_typed(x) for x in val]}
+    if isinstance(val, list):
+        return {"__t__": "list", "items": [encode_typed(x) for x in val]}
+    if isinstance(val, set):
+        return {"__t__": "set", "items": [encode_typed(x) for x in sorted(val, key=repr)]}
+    if isinstance(val, dict):
+        return {"__t__": "dict", "items": [[encode_typed(k), encode_typed(v)] for k, v in val.items()]}
+    if val is None or isinstance(val, (bool, int, float, str)):
+        return {"__t__": "prim", "val": val}
+    raise TypeError("unsupported")
+
+def decode_typed(obj):
+    if not isinstance(obj, dict) or "__t__" not in obj:
+        return obj
+    t = obj["__t__"]
+    if t == "tuple":
+        return tuple(decode_typed(x) for x in obj["items"])
+    if t == "list":
+        return [decode_typed(x) for x in obj["items"]]
+    if t == "set":
+        return {decode_typed(x) for x in obj["items"]}
+    if t == "dict":
+        return {decode_typed(k): decode_typed(v) for k, v in obj["items"]}
+    return obj.get("val")
+
 payload = json.loads(sys.stdin.read())
 orig_ns, mut_ns = {}, {}
 exec(compile(payload["orig_src"], "<orig>", "exec"), orig_ns)
@@ -289,8 +347,9 @@ if not callable(orig_fn) or not callable(mut_fn):
     print(json.dumps({"found": False, "probes": 0}))
     sys.exit(0)
 
+param_lists = [[decode_typed(v) for v in plist] for plist in payload["param_lists_typed"]]
 probes = 0
-for args in itertools.islice(itertools.product(*payload["param_lists"]), payload["max_probes"]):
+for args in itertools.islice(itertools.product(*param_lists), payload["max_probes"]):
     probes += 1
     co = [list(a) if isinstance(a, list) else a for a in args]
     cm = [list(a) if isinstance(a, list) else a for a in args]
@@ -303,8 +362,18 @@ for args in itertools.islice(itertools.product(*payload["param_lists"]), payload
         differs = actual != expected
     except Exception:
         differs = True
-    if differs and isinstance(expected, (int, float, bool, str, type(None), list, dict, tuple)):
-        print(json.dumps({"found": True, "args": list(args), "expected": expected, "probes": probes}))
+    if differs:
+        try:
+            encoded_expected = encode_typed(expected)
+            encoded_args = encode_typed(tuple(args))
+        except TypeError:
+            continue
+        print(json.dumps({
+            "found": True,
+            "args_typed": encoded_args,
+            "expected_typed": encoded_expected,
+            "probes": probes,
+        }))
         sys.exit(0)
 
 print(json.dumps({"found": False, "probes": probes}))
@@ -317,7 +386,7 @@ print(json.dumps({"found": False, "probes": probes}))
             "orig_src": source_code,
             "mut_src": mutated_source,
             "fn_name": fn_name,
-            "param_lists": per_param_lists,
+            "param_lists_typed": [[_encode_typed_value(v) for v in plist] for plist in per_param_lists],
             "max_probes": max_probes,
         }
     )
@@ -340,8 +409,8 @@ print(json.dumps({"found": False, "probes": probes}))
     if not res.get("found"):
         return (None, probes_run)
 
-    args = res["args"]
-    expected = res["expected"]
+    args = _decode_typed_value(res["args_typed"])
+    expected = _decode_typed_value(res["expected_typed"])
     args_str = ", ".join(repr(a) for a in args)
     assertion = (
         f"assert {fn_name}({args_str}) is {expected!r}"
@@ -355,6 +424,28 @@ print(json.dumps({"found": False, "probes": probes}))
         f"    {assertion}\n"
     )
     return (code, probes_run)
+
+
+def _extract_pytest_traceback_frames(output: str) -> list[tuple[str, int, str]]:
+    """Parse (file_basename, lineno, func_name) frames from pytest --tb=short output."""
+    frames: list[tuple[str, int, str]] = []
+    for m in re.finditer(r"([^\s:]+\.py):(\d+):\s+in\s+([A-Za-z_<>][A-Za-z0-9_<>]*)", output):
+        frames.append((Path(m.group(1)).name, int(m.group(2)), m.group(3)))
+    return frames
+
+
+def _get_function_line_span(source_code: str, fn_short: str) -> tuple[int, int] | None:
+    """Return (start_line, end_line) of fn_short in source_code, if present."""
+    try:
+        tree = ast.parse(source_code)
+    except SyntaxError:
+        return None
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == fn_short:
+            start = getattr(node, "lineno", 0) or 0
+            end = getattr(node, "end_lineno", start) or start
+            return (start, end)
+    return None
 
 
 def _sandbox_verify_with_observation(
@@ -423,20 +514,27 @@ def _sandbox_verify_with_observation(
                 "KILLED",
                 "Verified assertion kill: test passed on clean code and failed AssertionError on mutant.",
             )
-        # Runtime exceptions are only accepted if raised inside the mutated target file (not NameError/unrelated setup bugs)
-        if (
-            mut_res.failure_kind == "RUNTIME_EXCEPTION"
-            and ws_target.name in mut_res.output
-            and "NameError" not in mut_res.output
-            and "AttributeError" not in mut_res.output
-        ):
-            return (
-                "KILLED",
-                f"Verified runtime fault kill inside {ws_target.name} after passing clean code.",
+        # Runtime exceptions are only accepted when the deepest raising frame is inside the mutated function itself
+        if mut_res.failure_kind == "RUNTIME_EXCEPTION":
+            invalid_exc = any(
+                tok in mut_res.output for tok in ("NameError", "AttributeError", "ImportError", "SyntaxError")
             )
+            frames = _extract_pytest_traceback_frames(mut_res.output)
+            fn_short = str(mutant_dict.get("function", "<module>")).split(".")[-1]
+            span = _get_function_line_span(mutated_src, fn_short) if fn_short.isidentifier() else None
+            if not invalid_exc and frames:
+                raise_file, raise_line, raise_func = frames[-1]
+                in_target_file = raise_file == ws_target.name
+                in_target_func = fn_short == "<module>" or raise_func == fn_short
+                in_line_span = span is None or (span[0] <= raise_line <= span[1])
+                if in_target_file and in_target_func and in_line_span:
+                    return (
+                        "KILLED",
+                        f"Verified runtime fault kill at {raise_file}:{raise_line} in {raise_func} after passing clean code.",
+                    )
         return (
             "INVALID_FAILURE",
-            f"Unrelated failure ({mut_res.failure_kind}); not attributable to assertion/target fault: {mut_res.output[-250:]}",
+            f"Unrelated failure ({mut_res.failure_kind}); not attributable to assertion or mutated function: {mut_res.output[-250:]}",
         )
 
 

@@ -1,10 +1,15 @@
 from pathlib import Path
 
-from src.ai.agentic_loop import _sandbox_verify_with_observation, resolve_mutant_agentically
-from src.core.engine import MutantResult, classify_pytest_failure
+from src.ai.agentic_loop import (
+    _differential_probe_search,
+    _sandbox_verify_with_observation,
+    extract_function_context,
+    resolve_mutant_agentically,
+)
+from src.core.engine import MutantResult, classify_pytest_failure, run_tests_detailed
 
 
-def test_classify_pytest_failure_distinguishes_errors_from_assertion_kills():
+def test_classify_pytest_failure_distinguishes_errors_from_assertion_kills(tmp_path: Path):
     assert classify_pytest_failure(0, False, "") == "NONE"
     assert classify_pytest_failure(1, True, "") == "TIMEOUT"
     assert classify_pytest_failure(5, False, "no tests ran") == "NO_TESTS"
@@ -12,7 +17,26 @@ def test_classify_pytest_failure_distinguishes_errors_from_assertion_kills():
     assert classify_pytest_failure(1, False, "ImportError: cannot import name 'x'") == "IMPORT_ERROR"
     assert classify_pytest_failure(2, False, "ERROR collecting test_x.py") == "COLLECTION_ERROR"
     assert classify_pytest_failure(1, False, "E   AssertionError: assert 1 == 2") == "ASSERTION_FAILURE"
+    assert classify_pytest_failure(1, False, ">   assert 1 == 2\nE   assert 1 == 2") == "ASSERTION_FAILURE"
     assert classify_pytest_failure(1, False, "E   ValueError: unrelated crash") == "RUNTIME_EXCEPTION"
+    # Regression: `assert` in the failing source line must NOT mask a ValueError
+    assert (
+        classify_pytest_failure(1, False, ">   assert calculate(10) == 20\nE   ValueError: bad input")
+        == "RUNTIME_EXCEPTION"
+    )
+
+    # Real pytest subprocess verification of ValueError raised inside an assert expression
+    test_file = tmp_path / "test_value_err_in_assert.py"
+    test_file.write_text(
+        "def calculate(x):\n"
+        "    raise ValueError('bad input')\n\n"
+        "def test_calc():\n"
+        "    assert calculate(10) == 20\n",
+        encoding="utf-8",
+    )
+    outcome = run_tests_detailed(test_file, timeout=10.0, cwd=tmp_path)
+    assert outcome.passed is False
+    assert outcome.failure_kind == "RUNTIME_EXCEPTION"
 
 
 def test_verifier_rejects_import_error_and_unrelated_name_error(tmp_path: Path):
@@ -135,3 +159,91 @@ def test_langgraph_invokes_tools_and_classifies_equivalent_mutant(tmp_path: Path
     assert "sandbox_verify_tool" in res.tools_invoked
     assert res.verified is False
     assert res.likely_equivalent is True
+
+
+def test_differential_probe_preserves_tuple_return_types(tmp_path: Path):
+    source_code = "def pair(x: int) -> tuple[int, int]:\n    return (x, x + 1)\n"
+    target = tmp_path / "pair_mod.py"
+    tests = tmp_path / "test_pair_mod.py"
+    target.write_text(source_code, encoding="utf-8")
+    tests.write_text("from pair_mod import pair\ndef test_p():\n    assert pair(0) is not None\n", encoding="utf-8")
+
+    mutant = MutantResult(
+        id=1,
+        file="pair_mod.py",
+        line=2,
+        col=15,
+        function="<module>.pair",
+        category="Arithmetic",
+        name="Arithmetic: '+' -> '-'",
+        original_code="x + 1",
+        mutated_code="x - 1",
+        status="SURVIVED",
+        duration_ms=5.0,
+        pitfall_hint="tuple return",
+    )
+    fn_ctx = extract_function_context(source_code, "pair")
+    code, probes = _differential_probe_search(
+        source_code=source_code,
+        mutant_dict=mutant.to_dict(),
+        fn_ctx=fn_ctx,
+        mod_name="pair_mod",
+        fn_name="pair",
+    )
+    assert probes >= 1
+    assert code is not None
+    assert "== (" in code
+    status, _ = _sandbox_verify_with_observation(target, tests, mutant.to_dict(), code)
+    assert status == "KILLED"
+
+
+def test_runtime_exception_attribution_checks_raising_frame(tmp_path: Path):
+    source_code = (
+        "def safe_div(a: int, b: int) -> float:\n"
+        "    if b == 0:\n"
+        "        return 0.0\n"
+        "    return a / b\n\n"
+        "def helper_bad():\n"
+        "    raise ValueError('unrelated helper error')\n"
+    )
+    target = tmp_path / "div_mod.py"
+    tests = tmp_path / "test_div_mod.py"
+    target.write_text(source_code, encoding="utf-8")
+    tests.write_text("from div_mod import safe_div\ndef test_d():\n    assert safe_div(4, 2) == 2.0\n", encoding="utf-8")
+
+    # Mutate `b == 0` -> `b != 0` so safe_div(4, 0) executes `a / b` and raises ZeroDivisionError inside safe_div
+    mutant = MutantResult(
+        id=1,
+        file="div_mod.py",
+        line=2,
+        col=7,
+        function="<module>.safe_div",
+        category="Comparison",
+        name="Comparison: '==' -> '!='",
+        original_code="b == 0",
+        mutated_code="b != 0",
+        status="SURVIVED",
+        duration_ms=5.0,
+        pitfall_hint="zero guard",
+    )
+
+    # 1. Runtime error raised in test file / helper_bad (NOT inside safe_div) must be rejected
+    unrelated_test = (
+        "def test_unrelated_exc():\n"
+        "    from div_mod import safe_div, helper_bad\n"
+        "    if safe_div(4, 2) == 0.0:\n"
+        "        helper_bad()\n"
+    )
+    status_bad, _ = _sandbox_verify_with_observation(target, tests, mutant.to_dict(), unrelated_test)
+    assert status_bad == "INVALID_FAILURE"
+
+    # 2. ZeroDivisionError raised directly inside mutated safe_div is attributed and accepted
+    target_fault_test = (
+        "def test_div_zero():\n"
+        "    from div_mod import safe_div\n"
+        "    assert safe_div(4, 0) == 0.0\n"
+    )
+    status_good, obs_good = _sandbox_verify_with_observation(target, tests, mutant.to_dict(), target_fault_test)
+    assert status_good == "KILLED"
+    assert "div_mod.py:" in obs_good
+    assert "in safe_div" in obs_good
